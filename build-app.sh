@@ -19,6 +19,17 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/EvniaMenu" "$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw Info.plist)"
 cp Info.plist "$app/Contents/"
 cp NOTICE.md "$app/Contents/Resources/"
+if [ -d Icon/AppIcon.icon ]; then
+    partial="$(mktemp)"
+    xcrun actool "$PWD/Icon/AppIcon.icon" --compile "$app/Contents/Resources" --platform macosx \
+        --minimum-deployment-target 26.0 --app-icon AppIcon --output-partial-info-plist "$partial" > /dev/null
+    rm -f "$partial"
+    plutil -replace CFBundleIconName -string AppIcon "$app/Contents/Info.plist"
+    plutil -replace CFBundleIconFile -string AppIcon "$app/Contents/Info.plist"
+elif [ -f Icon/AppIcon.icns ]; then
+    cp Icon/AppIcon.icns "$app/Contents/Resources/"
+    plutil -replace CFBundleIconFile -string AppIcon "$app/Contents/Info.plist"
+fi
 if [ "$appName" = "$name" ]; then
     sh package-intents.sh "$bin" "$app"
 elif [ "$appName" = "$name Fixture" ]; then

@@ -79,7 +79,11 @@ if [ -n "$repo" ]; then
         printf 'Signed with Developer ID and notarized by Apple.\n\n'
         printf 'SHA-256: `%s`\n' "$(cut -d ' ' -f 1 "$dist/SHA256SUMS.txt")"
     } > "$notes"
-    gh release create "$tag" "$dmg" "$dist/SHA256SUMS.txt" --repo "$repo" \
-        --draft --verify-tag --title "$name $version" --notes-file "$notes"
+    if gh release view "$tag" --repo "$repo" --json isDraft --jq .isDraft 2>/dev/null | grep -qx true; then
+        gh release upload "$tag" "$dmg" "$dist/SHA256SUMS.txt" --repo "$repo" --clobber
+    else
+        gh release create "$tag" "$dmg" "$dist/SHA256SUMS.txt" --repo "$repo" \
+            --draft --verify-tag --title "$name $version" --notes-file "$notes"
+    fi
 fi
 printf '%s\n' "$dmg"

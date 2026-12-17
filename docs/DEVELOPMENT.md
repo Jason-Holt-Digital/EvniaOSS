@@ -30,6 +30,10 @@ Choose All controls (⌘O) to open the full window. Picture shares brightness an
 
 The bundle includes Get Evnia Brightness and Set Evnia Brightness. Set requires authentication and an explicit whole percentage from 0 to 100. Both return the confirmed reading. App Intents metadata does not guarantee indexing of a local ad-hoc build. No shortcut or automation is installed.
 
+### App icon
+
+Put an Icon Composer file at `Icon/AppIcon.icon` (preferred) or a classic `Icon/AppIcon.icns`. `build-app.sh` compiles or copies it into the bundle and sets the icon keys in the bundle's `Info.plist`. Without either file the app builds with the default icon.
+
 ### Development previews
 
 `sh build-app.sh debug` builds the same panel with optional `--simulated`, `--offline` and `--preview-live` (read-only) launch arguments. Add `--details`, `--settings` or `--light`/`--dark` to inspect appearances. These previews disable live key routing and exit automatically. `--simulated --test-window` hosts the same view in an accessible test window. Add `--no-lighting` to simulate unavailable Ambiglow while daily controls still work. The release app does not expose preview modes.
