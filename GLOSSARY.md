@@ -119,7 +119,7 @@ What **Ambiglow** is doing: Off, Follow Video, Color Shift, Color Wave, Color Br
 _Avoid_: mode, rear mode
 
 **Rear brightness**:
-How bright **Ambiglow** is: Bright, Brighter or Brightest.
+How bright **Ambiglow** is: Bright, Brighter or Brightest. The **Monitor** keeps one **Rear brightness** for **Ambiglow**, shared by every **Effect** that uses it.
 _Avoid_: lighting brightness (it is not the screen brightness **Level**)
 
 **Stored color**:

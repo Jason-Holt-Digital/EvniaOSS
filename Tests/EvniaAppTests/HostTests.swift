@@ -187,8 +187,8 @@ struct HostTests {
 
     #if DEBUG
     // On the Monitor, Stored color and Speed belong to Ambiglow, not to each Effect: in the 0.3.0 live
-    // proof every Effect came back with Blue and Low. Rear brightness is treated the same way, but no
-    // live check has switched Effects with a non-default Rear brightness yet, so that part is not proven.
+    // proof every Effect came back with Blue and Low. A later live check showed Rear brightness is shared
+    // the same way.
     @Test func lightingIsSharedAndEffectsShareColorAndSpeed() async throws {
         let device = Monitor()
         let model = PanelModel(device: device)
