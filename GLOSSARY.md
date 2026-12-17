@@ -96,6 +96,9 @@ _Avoid_: failed write, error
 One **Refresh** or one **Change**, with everything the app sends and reads for it, from the first read to the last **Readback**. The **Monitor** is talked to by one **Operation** at a time; others wait their turn.
 _Avoid_: transaction, task, job
 
+**Operation gate**:
+The rule for which **Operations** may run at the same time in the app. A new **Operation** that would make another one's **Baseline** stale is refused before it reads or sends anything; a **Change** that needs fresh **Readings** replaces a running **Refresh** instead of waiting for it.
+_Avoid_: busy flag, lock (a **Lock** is something else)
 **Disconnected**:
 The state after the **Target** goes away or turns out to be a different one, or the Mac sleeps, wakes or changes its displays. All waiting work stops, and the app shows the **Monitor** as disconnected until it finds it again.
 _Avoid_: connection lost, offline, unavailable
