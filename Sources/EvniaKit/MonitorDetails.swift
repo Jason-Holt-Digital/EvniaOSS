@@ -212,13 +212,13 @@ struct ProfileChange {
     func perform(from previous: Int?, on monitor: ConnectedMonitor) throws {
         let packet = try DDC.profile(requested)
         guard let previous, Item.sdrProfiles[previous] != nil, requested != previous else {
-            throw MonitorError.unsafeBaseline
+            throw Refusal.notAllowed
         }
         func matches(_ expected: Int) throws -> Bool {
             let current = try monitor.detail(.profile)
             return Item.profile.accepts(current) && current.maximum == 31 && current.current == expected
         }
-        guard try matches(previous) else { throw MonitorError.unsafeBaseline }
+        guard try matches(previous) else { throw Refusal.staleBaseline }
         try monitor.validate()
         try Task.checkCancellation()
         try monitor.send(packet, settle: .seconds(1))
@@ -263,9 +263,9 @@ package enum DetailChange: Sendable {
 
     func value(baseline: Readouts, fresh: Readouts) throws -> UInt8 {
         guard let current = fresh.values[item], item.accepts(current), current == baseline.values[item]
-        else { throw MonitorError.connectionChanged }
+        else { throw Refusal.staleBaseline }
         guard baseline.availability(item) == .editable, fresh.availability(item) == .editable
-        else { throw MonitorError.unsafeBaseline }
+        else { throw Refusal.notAllowed }
         func level(_ value: Int, _ range: ClosedRange<Int>) throws -> UInt8 {
             guard range.contains(value) else { throw MonitorError.outOfRange }
             return UInt8(value)
@@ -275,11 +275,11 @@ package enum DetailChange: Sendable {
         case .indicator(let value): return try level(value, 0...4)
         case .resolutionNotice(let enabled): return enabled ? 2 : 0
         case .response(let step):
-            guard (0...3).contains(step) else { throw MonitorError.unsafeBaseline }
+            guard (0...3).contains(step) else { throw MonitorError.outOfRange }
             return UInt8(step)
         case .sharpness(let step):
-            guard fresh[.profile] == baseline[.profile], (0...10).contains(step)
-            else { throw MonitorError.unsafeBaseline }
+            guard fresh[.profile] == baseline[.profile] else { throw Refusal.staleBaseline }
+            guard (0...10).contains(step) else { throw MonitorError.outOfRange }
             return UInt8(step)
         case .transparency(let value), .timeout(let value): return try level(value, 0...4)
         case .crosshair(let value): return try level(value, 0...2)

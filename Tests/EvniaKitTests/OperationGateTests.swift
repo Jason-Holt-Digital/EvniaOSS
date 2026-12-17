@@ -55,4 +55,14 @@ struct OperationGateTests {
     @Test func otherErrorsAreUnconfirmed() {
         #expect(OperationFailure(CancellationError()) == .unconfirmed)
     }
+
+    @Test(arguments: [
+        (ChangeFailure.refused(.disconnected(.targetMissing)), OperationFailure.disconnected(.targetMissing)),
+        (.unconfirmed(.connectionChanged), .disconnected(.connectionChanged)),
+        (.refused(.staleBaseline), .unconfirmed), (.refused(.unreadable(.invalidReply)), .unconfirmed),
+        (.unconfirmed(.updateNotConfirmed), .unconfirmed), (.unconfirmed(nil), .unconfirmed),
+    ])
+    func changeFailuresKeepTheirDisconnect(failure: ChangeFailure, expected: OperationFailure) {
+        #expect(OperationFailure(failure) == expected)
+    }
 }

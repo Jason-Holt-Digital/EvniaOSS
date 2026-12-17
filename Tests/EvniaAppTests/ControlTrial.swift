@@ -78,13 +78,12 @@ private actor Pinned: PanelDevice {
         guard !lost else { throw MonitorError.connectionChanged }
         do { return try await operation() }
         catch {
-            if let reason = error as? MonitorError,
-               [.connectionChanged, .ambiguousTarget, .targetMissing, .serviceUnavailable].contains(reason) {
-                lost = true
-            }
+            if case .disconnected = OperationFailure(error) { lost = true }
             throw error
         }
     }
+
+    nonisolated var supportsLightingEdits: Bool { false }
 
     func poll() async throws -> PanelSnapshot {
         let fresh = try await checked { try await device.poll() }
@@ -108,6 +107,15 @@ private actor Pinned: PanelDevice {
 
     func apply(_ change: DetailChange, baseline: Readouts, on snapshot: PanelSnapshot) async throws -> Reading {
         try await checked { try await device.apply(change, baseline: baseline, on: snapshot) }
+    }
+
+    func selectProfile(_ requested: Int, on snapshot: PanelSnapshot) async throws -> PanelSnapshot {
+        throw MonitorError.unsupported
+    }
+
+    func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot,
+                 on snapshot: PanelSnapshot) async throws -> AmbiglowSnapshot {
+        throw MonitorError.unsupported
     }
 }
 
@@ -222,7 +230,6 @@ private final class Check {
     defer { close(lock) }
     let device = Evnia.shared
     let first = try await device.poll()
-    guard first.target != nil else { throw MonitorError.targetMissing }
     let check = Check(trial, device: device, initial: first, cancelled: { interrupted() })
     EvniaBrightnessActions.register(model: check.model)
     defer { EvniaBrightnessActions.registered = nil }
@@ -275,6 +282,17 @@ private actor Fixture: PanelDevice {
         if changes < 2 || fault != .ignoredRestore { data = updated }
         try response()
         return result
+    }
+
+    nonisolated var supportsLightingEdits: Bool { false }
+
+    func selectProfile(_ requested: Int, on snapshot: PanelSnapshot) async throws -> PanelSnapshot {
+        throw MonitorError.unsupported
+    }
+
+    func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot,
+                 on snapshot: PanelSnapshot) async throws -> AmbiglowSnapshot {
+        throw MonitorError.unsupported
     }
 }
 

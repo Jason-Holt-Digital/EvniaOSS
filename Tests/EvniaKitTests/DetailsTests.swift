@@ -239,15 +239,15 @@ func exactParameterFramesAndInactiveRejection(mode: AmbiglowMode) throws {
 @Test func refusesSurprisingMuteValuesAndLockedChanges() {
     for current: UInt16 in [0, 3, 0x0102, 0x0201] {
         let baseline = Readouts(values: [.mute: sample(.mute, current, 2)], lighting: nil)
-        #expect(throws: MonitorError.connectionChanged) {
+        #expect(throws: Refusal.staleBaseline) {
             try DetailChange.mute(true).value(baseline: baseline, fresh: baseline)
         }
     }
     let baseline = Readouts(values: [.mute: sample(.mute, 2, 2), .sharpness: sample(.sharpness, 5, 10),
                                      .profile: sample(.profile, 32, 31), .response: sample(.response, 0, 3),
                                      .multiView: sample(.multiView, 0x200, 0x200)], lighting: nil)
-    #expect(throws: MonitorError.unsafeBaseline) { try DetailChange.sharpness(4).value(baseline: baseline, fresh: baseline) }
-    #expect(throws: MonitorError.unsafeBaseline) { try DetailChange.response(2).value(baseline: baseline, fresh: baseline) }
+    #expect(throws: Refusal.notAllowed) { try DetailChange.sharpness(4).value(baseline: baseline, fresh: baseline) }
+    #expect(throws: Refusal.notAllowed) { try DetailChange.response(2).value(baseline: baseline, fresh: baseline) }
 }
 
 private let editableChanges: [DetailChange] = [
@@ -362,11 +362,11 @@ private let availabilityGrid: [Readouts] = {
                 Issue.record("\(change) confirmed a write the simulated monitor never applied")
             } catch {
                 if availability == .editable {
-                    #expect(monitor.sets.count == 1 && error as? MonitorError == .updateNotConfirmed, "\(change) with \(data.values)")
+                    #expect(monitor.sets.count == 1 && error as? ChangeFailure == .unconfirmed(.updateNotConfirmed), "\(change) with \(data.values)")
                 } else {
                     #expect(monitor.sets.isEmpty, "\(change) wrote while \(availability)")
                     if case .locked = availability, change.guards.allSatisfy({ data[$0] != nil }) {
-                        #expect(error as? MonitorError == .unsafeBaseline)
+                        #expect(error as? ChangeFailure == .refused(.notAllowed))
                     }
                 }
             }
@@ -401,7 +401,7 @@ private let availabilityGrid: [Readouts] = {
     var values = fresh.values
     values[.sniper] = sample(.sniper, 1, 2)
     let baseline = Readouts(values: values, lighting: nil)
-    #expect(throws: MonitorError.unsafeBaseline) {
+    #expect(throws: Refusal.notAllowed) {
         try DetailChange.smartContrast(true).value(baseline: baseline, fresh: fresh)
     }
 }

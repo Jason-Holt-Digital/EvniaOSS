@@ -203,7 +203,7 @@ package final class PanelModel {
                 guard result.target == baseline.target, result.displayID == baseline.displayID else {
                     throw MonitorError.connectionChanged
                 }
-                guard result.profile == requested else { throw MonitorError.updateNotConfirmed }
+                guard result.profile == requested else { throw ChangeFailure.unconfirmed(.updateNotConfirmed) }
                 snapshot = result
                 uncertain.subtract(Level.allCases.map(ChangeSubject.level))
                 problem = nil
@@ -229,7 +229,7 @@ package final class PanelModel {
     }
 
     package func setBrightnessAndConfirm(_ percent: Int) async throws -> Int {
-        guard (0...100).contains(percent) else { throw MonitorError.outOfRange }
+        guard (0...100).contains(percent) else { throw ChangeFailure.refused(.outOfRange) }
         return try await shortcut(percent: percent)
     }
 
@@ -251,10 +251,10 @@ package final class PanelModel {
             problem = nil
             guard let current = fresh.levels[.brightness] else { throw MonitorError.invalidReply }
             guard let percent else { return current }
-            guard fresh.availability(.brightness) == .editable else { throw MonitorError.unsafeBaseline }
+            guard fresh.availability(.brightness) == .editable else { throw ChangeFailure.refused(.notAllowed) }
             let confirmed = try await device.change(.brightness, by: .absolute(percent), on: fresh)
             guard gate.isCurrent(ticket) else { throw MonitorError.connectionChanged }
-            guard confirmed == percent else { throw MonitorError.updateNotConfirmed }
+            guard confirmed == percent else { throw ChangeFailure.unconfirmed(.updateNotConfirmed) }
             snapshot?.levels[.brightness] = confirmed
             return confirmed
         } catch {

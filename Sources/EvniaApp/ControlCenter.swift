@@ -125,7 +125,7 @@ private struct Firmware: View {
                 Section("This display") {
                     LabeledContent("Model", value: "Philips Evnia 34M2C5601QA")
                     LabeledContent("Serial number") {
-                        // Simulated snapshots carry a placeholder ID that matches the Mac's built-in display.
+                        // Simulated snapshots carry a display ID that no real display has.
                         let serial = simulated ? 0 : CGDisplaySerialNumber(snapshot.displayID)
                         if serial == 0 {
                             Text("Not reported")

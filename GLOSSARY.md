@@ -85,7 +85,7 @@ A **Change** whose **Readback** matches the requested value.
 _Avoid_: successful write
 
 **Refused change**:
-A **Change** the app stopped before anything was sent, because it was not allowed, a **Pre-read** or **Guard read** did not match, or a **Marker read** failed. The **Monitor** is known to be unchanged, so the app says "Not changed" and keeps showing the last **Reading**.
+A **Change** the app stopped before anything was sent, because it was not allowed or out of range, a **Pre-read** or **Guard read** did not match, a read failed, the user cancelled it, or the **Monitor** was **Disconnected**. The **Monitor** is known to be unchanged, so the app says "Not changed" and keeps showing the last **Reading**.
 _Avoid_: not sent, rejected, blocked
 
 **Unconfirmed change**:

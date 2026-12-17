@@ -27,17 +27,30 @@ struct EvniaBrightnessActions {
             let current = try await registered.get()
             guard (0...100).contains(current) else { throw BrightnessShortcutError.unavailable }
             return current
-        } catch let error as MonitorError {
-            switch error {
-            case .busy: throw BrightnessShortcutError.busy
-            case .unsafeBaseline: throw BrightnessShortcutError.locked
-            case .outOfRange: throw BrightnessShortcutError.outOfRange
-            case .connectionChanged: throw BrightnessShortcutError.changed
-            case .targetMissing, .ambiguousTarget, .serviceUnavailable, .unsupported:
-                throw BrightnessShortcutError.unavailable
-            case .updateNotConfirmed: throw BrightnessShortcutError.notConfirmed
-            default: throw percent == nil ? BrightnessShortcutError.unavailable : .notConfirmed
+        } catch let failure as ChangeFailure {
+            switch failure {
+            case .refused(.notAllowed), .refused(.staleBaseline): throw BrightnessShortcutError.locked
+            case .refused(.outOfRange): throw BrightnessShortcutError.outOfRange
+            case .refused(.unsupported), .refused(.unreadable): throw BrightnessShortcutError.unavailable
+            case .refused(.cancelled): throw CancellationError()
+            case .refused(.disconnected(let reason)): throw shortcutError(reason, reading: percent == nil)
+            case .unconfirmed(let reason?): throw shortcutError(reason, reading: percent == nil)
+            case .unconfirmed(nil): throw BrightnessShortcutError.notConfirmed
             }
+        } catch let error as MonitorError {
+            throw shortcutError(error, reading: percent == nil)
+        }
+    }
+
+    private static func shortcutError(_ error: MonitorError, reading: Bool) -> BrightnessShortcutError {
+        switch error {
+        case .busy: .busy
+        case .unsafeBaseline: .locked
+        case .outOfRange: .outOfRange
+        case .connectionChanged: .changed
+        case .targetMissing, .ambiguousTarget, .serviceUnavailable, .unsupported: .unavailable
+        case .updateNotConfirmed: .notConfirmed
+        default: reading ? .unavailable : .notConfirmed
         }
     }
 }

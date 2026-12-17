@@ -13,6 +13,11 @@ public enum MonitorError: Error, Equatable {
     case transport(Int32), invalidReply, unsupported
     case unsafeBaseline, dimNotConfirmed, restoreUnconfirmed
     case outOfRange, updateNotConfirmed, busy
+
+    /// The Target went away or turned out to be a different one.
+    var disconnects: Bool {
+        [.connectionChanged, .ambiguousTarget, .targetMissing, .serviceUnavailable].contains(self)
+    }
 }
 
 enum DDC {
