@@ -51,8 +51,10 @@ private actor Monitor: PanelDevice {
         return try await simulated.apply(change, baseline: baseline, on: simulated.poll())
     }
 
-    func changeLightsElsewhere(color: AmbiglowColor) {
-        lighting = AmbiglowSnapshot(mode: lighting.mode, color: color, brightness: lighting.brightness, speed: lighting.speed)
+    func changeLightsElsewhere(color: AmbiglowColor) async throws {
+        let panel = try await simulated.poll()
+        let current = try #require(try await simulated.details(.lighting, on: panel).lighting)
+        _ = try await simulated.setRear(.color(color), baseline: current, on: panel)
     }
 
     func changeSettingElsewhere(_ change: DetailChange, on page: DetailPage) async throws {
@@ -340,7 +342,7 @@ struct HostTests {
         model.loadLighting()
         try await settle(model)
         let seen = try #require(model.lighting)
-        await device.changeLightsElsewhere(color: .azure)
+        try await device.changeLightsElsewhere(color: .azure)
         model.changeLighting(.speed(.normal), from: seen)
         try await settle(model)
         let fresh = try #require(model.lighting)
