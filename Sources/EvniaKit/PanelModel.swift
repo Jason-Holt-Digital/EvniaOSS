@@ -212,7 +212,13 @@ package final class PanelModel {
                 guard gate.isCurrent(ticket) else { return }
                 switch OperationFailure(error) {
                 case .disconnected(let reason): disconnected(reason)
-                case .refused: notices[.profile] = .notChanged
+                case .refused(let refusal):
+                    notices[.profile] = .notChanged
+                    // A stale Baseline means the panel shows an old preset; read again so the next try can work.
+                    if refusal == .staleBaseline, let fresh = try? await device.poll(), gate.isCurrent(ticket),
+                       fresh.target == baseline.target, fresh.displayID == baseline.displayID {
+                        snapshot = fresh
+                    }
                 case .unconfirmed:
                     notices[.profile] = .couldNotConfirm
                     snapshot?.profile = nil
@@ -307,13 +313,18 @@ package final class PanelModel {
                 guard gate.isCurrent(ticket) else { return }
                 switch (OperationFailure(error), change) {
                 case (.disconnected(let reason), _): disconnected(reason)
-                case (.refused, .some): notices[.lighting] = .notChanged
+                case (.refused(let refusal), .some):
+                    notices[.lighting] = .notChanged
+                    if refusal == .staleBaseline, let fresh = try? await device.details(.lighting, on: snapshot).lighting,
+                       gate.isCurrent(ticket) {
+                        lighting = fresh
+                    }
                 case (.unconfirmed, .some):
                     lighting = nil
                     notices[.lighting] = .couldNotConfirm
                 case (_, nil):
                     lighting = nil
-                    notices[.lighting] = .unreadable
+                    notices[.lighting] = .readFailed
                 }
             }
         }
@@ -322,7 +333,7 @@ package final class PanelModel {
     /// Throws `OperationFailure`. A Disconnected Monitor has already been disconnected when it throws.
     package func change(_ change: DetailChange, baseline: Readouts, revision: Int) async throws -> Readouts {
         guard let snapshot, self.revision == revision, let ticket = start(.setting) else {
-            throw OperationFailure.refused
+            throw OperationFailure.refused(nil)
         }
         defer { gate.end(ticket) }
         do {

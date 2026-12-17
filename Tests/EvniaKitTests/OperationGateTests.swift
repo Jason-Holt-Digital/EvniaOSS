@@ -53,16 +53,17 @@ struct OperationGateTests {
     }
 
     @Test func aBusyGateRefuses() {
-        #expect(OperationFailure(MonitorError.busy) == .refused)
-        #expect(OperationFailure(OperationFailure.refused) == .refused)
+        #expect(OperationFailure(MonitorError.busy) == .refused(nil))
+        #expect(OperationFailure(OperationFailure.refused(nil)) == .refused(nil))
     }
 
     @Test(arguments: [
         (ChangeFailure.refused(.disconnected(.targetMissing)), OperationFailure.disconnected(.targetMissing)),
         (.unconfirmed(.connectionChanged), .disconnected(.connectionChanged)),
-        (.refused(.notAllowed), .refused), (.refused(.staleBaseline), .refused), (.refused(.outOfRange), .refused),
-        (.refused(.unsupported), .refused), (.refused(.cancelled), .refused),
-        (.refused(.unreadable(.invalidReply)), .refused),
+        (.refused(.notAllowed), .refused(.notAllowed)), (.refused(.staleBaseline), .refused(.staleBaseline)),
+        (.refused(.outOfRange), .refused(.outOfRange)),
+        (.refused(.unsupported), .refused(.unsupported)), (.refused(.cancelled), .refused(.cancelled)),
+        (.refused(.unreadable(.invalidReply)), .refused(.unreadable(.invalidReply))),
         (.unconfirmed(.updateNotConfirmed), .unconfirmed), (.unconfirmed(.transport(-1)), .unconfirmed),
         (.unconfirmed(nil), .unconfirmed),
     ])
@@ -71,7 +72,7 @@ struct OperationGateTests {
     }
 
     @Test func cancellationIsRefusedBeforeTheFirstSetWriteAndUnconfirmedAfter() {
-        #expect(OperationFailure(ChangeFailure.classify(CancellationError(), sent: false)) == .refused)
+        #expect(OperationFailure(ChangeFailure.classify(CancellationError(), sent: false)) == .refused(.cancelled))
         #expect(OperationFailure(ChangeFailure.classify(CancellationError(), sent: true)) == .unconfirmed)
     }
 }

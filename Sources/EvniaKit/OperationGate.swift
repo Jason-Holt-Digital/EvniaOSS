@@ -13,12 +13,13 @@ package enum ChangeNotice: Hashable, Sendable {
     /// An Unconfirmed change: the Reading is hidden until a Refresh. "Couldn't confirm".
     case couldNotConfirm
     /// The Ambiglow read failed, so there is nothing to change yet.
-    case unreadable
+    case readFailed
 }
 
 package enum OperationFailure: Error, Equatable {
     case disconnected(MonitorError)
-    case refused
+    /// Nothing was sent. `nil` when the Operation gate refused it before it started.
+    case refused(Refusal?)
     case unconfirmed
 
     init(_ error: any Error) {
@@ -26,10 +27,10 @@ package enum OperationFailure: Error, Equatable {
             self = failure
         } else if let reason = (error as? ChangeFailure)?.reason ?? error as? MonitorError, reason.disconnects {
             self = .disconnected(reason)
-        } else if case .refused = error as? ChangeFailure {
-            self = .refused
+        } else if case .refused(let refusal) = error as? ChangeFailure {
+            self = .refused(refusal)
         } else if error as? MonitorError == .busy {
-            self = .refused
+            self = .refused(nil)
         } else {
             self = .unconfirmed
         }

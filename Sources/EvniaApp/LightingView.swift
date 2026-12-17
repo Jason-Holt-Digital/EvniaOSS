@@ -271,7 +271,7 @@ struct LightingView: View {
         switch notice {
         case .notChanged: "Not changed."
         case .couldNotConfirm: "Couldn’t confirm. Refresh to see the lights."
-        case .unreadable: "Lights unavailable. Check the monitor and retry."
+        case .readFailed: "Lights unavailable. Check the monitor and retry."
         case nil: nil
         }
     }

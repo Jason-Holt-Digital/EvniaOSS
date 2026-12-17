@@ -124,4 +124,19 @@ extension PanelModel {
     func notChanged(_ subject: ChangeSubject) -> Bool {
         notice(subject) == .notChanged
     }
+    var problemTitle: String {
+        switch problem {
+        case .ambiguousTarget: "Multiple displays found"
+        case .targetMissing: "Display disconnected"
+        default: "Display not responding"
+        }
+    }
+
+    var problemDetail: String {
+        switch problem {
+        case .ambiguousTarget: "Connect only one matching Evnia."
+        case .targetMissing: "Connect your Evnia to this Mac. Controls will appear automatically."
+        default: "Check the connection and DDC/CI in the monitor menu, then refresh."
+        }
+    }
 }

@@ -16,7 +16,7 @@ private actor Monitor: PanelDevice {
         profiles.append(requested)
         try await Task.sleep(for: .milliseconds(50))
         if let fail { throw fail }
-        guard snapshot.profile == profile else { throw MonitorError.unsafeBaseline }
+        guard snapshot.profile == profile else { throw ChangeFailure.refused(.staleBaseline) }
         profile = requested
         brightness = requested == 8 ? 35 : 80
         return poll()
@@ -64,11 +64,18 @@ private actor Monitor: PanelDevice {
         applied.append(change.item)
         try await Task.sleep(for: .milliseconds(50))
         if let fail { throw fail }
-        guard let reading = baseline.values[change.item] else { throw MonitorError.invalidReply }
-        return reading
+        return try await simulated.apply(change, baseline: baseline, on: simulated.poll())
+    }
+
+    func changeLightsElsewhere(color: AmbiglowColor) {
+        lighting = AmbiglowSnapshot(mode: lighting.mode, color: color, brightness: lighting.brightness, speed: lighting.speed)
+    }
+
+    func changeSettingElsewhere(_ change: DetailChange, on page: DetailPage) async throws {
+        let panel = try await simulated.poll()
+        _ = try await simulated.apply(change, baseline: simulated.details(page, on: panel), on: panel)
     }
     #endif
-
     init(fail: MonitorError? = nil) { self.fail = fail }
     init(failure: ChangeFailure) { fail = failure }
 
@@ -256,7 +263,7 @@ struct HostTests {
         let baseline = try await model.details(.audio)
         let stale = model.revision
         model.refresh()
-        await #expect(throws: OperationFailure.refused) { try await model.change(.mute(true), baseline: baseline, revision: stale) }
+        await #expect(throws: OperationFailure.refused(nil)) { try await model.change(.mute(true), baseline: baseline, revision: stale) }
         try await settle(model)
         let revision = model.revision
         let saving = Task { try await model.change(.mute(true), baseline: baseline, revision: revision) }
@@ -322,6 +329,54 @@ struct HostTests {
             }
         }
         #expect(model.snapshot == nil && model.problem == .targetMissing && model.lighting == nil)
+    }
+    @Test func aStaleSmartImageRefusalReadsAgainSoTheNextChangeWorks() async throws {
+        let device = Monitor()
+        let model = PanelModel(device: device)
+        model.refresh()
+        try await settle(model)
+        await device.useProfile(8)
+        model.selectProfile(14, from: 31, revision: model.revision)
+        try await settle(model)
+        #expect(model.notice(.profile) == .notChanged && model.snapshot?.profile == 8)
+        model.selectProfile(14, from: 8, revision: model.revision)
+        try await settle(model)
+        #expect(model.snapshot?.profile == 14 && model.notice(.profile) == nil)
+        #expect(await device.profiles == [14, 14])
+    }
+
+    @Test func aStaleAmbiglowRefusalReadsAgainSoTheNextChangeWorks() async throws {
+        let device = Monitor()
+        let model = PanelModel(device: device)
+        model.refresh()
+        try await settle(model)
+        model.loadLighting()
+        try await settle(model)
+        let seen = try #require(model.lighting)
+        await device.changeLightsElsewhere(color: .azure)
+        model.changeLighting(.speed(.normal), from: seen)
+        try await settle(model)
+        let fresh = try #require(model.lighting)
+        #expect(model.notice(.lighting) == .notChanged && fresh.color == .azure && fresh.speed == seen.speed)
+        model.changeLighting(.speed(.normal), from: fresh)
+        try await settle(model)
+        #expect(model.lighting?.speed == .normal && model.notice(.lighting) == nil)
+    }
+
+    @Test func aStaleSettingRefusalReadsAgainSoTheNextChangeWorks() async throws {
+        let device = Monitor()
+        let model = PanelModel(device: device)
+        model.refresh()
+        try await settle(model)
+        let seen = try await model.details(.picture)
+        try await device.changeSettingElsewhere(.sharpness(3), on: .picture)
+        await #expect(throws: OperationFailure.refused(.staleBaseline)) {
+            try await model.change(.sharpness(7), baseline: seen, revision: model.revision)
+        }
+        let fresh = try await model.details(.picture)
+        #expect(fresh[.sharpness] == 3)
+        let updated = try await model.change(.sharpness(7), baseline: fresh, revision: model.revision)
+        #expect(updated[.sharpness] == 7)
     }
     #endif
 

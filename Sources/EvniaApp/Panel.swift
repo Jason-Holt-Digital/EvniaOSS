@@ -146,13 +146,8 @@ struct Panel: View {
                 ProgressView().controlSize(.small)
                 Text("Checking display…")
             } else {
-                Text(model.problem == .ambiguousTarget ? "Multiple displays found" :
-                        model.problem == .targetMissing ? "Display disconnected" : "Display not responding")
-                    .font(.headline)
-                Text(model.problem == .ambiguousTarget ? "Connect only one matching Evnia." :
-                        model.problem == .targetMissing ? "Connect your Evnia to this Mac. Controls will appear automatically." :
-                        "Check the connection and DDC/CI in the monitor menu, then refresh.")
-                    .multilineTextAlignment(.center).foregroundStyle(.secondary)
+                Text(model.problemTitle).font(.headline)
+                Text(model.problemDetail).multilineTextAlignment(.center).foregroundStyle(.secondary)
             }
         }.frame(maxWidth: .infinity, minHeight: 115).padding(.horizontal, 12)
     }

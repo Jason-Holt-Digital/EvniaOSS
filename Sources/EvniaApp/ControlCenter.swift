@@ -73,9 +73,8 @@ struct ControlCenter: View {
                     if model.isRunning(.refresh) {
                         ProgressView("Checking display…").frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        ContentUnavailableView(model.problem == .targetMissing ? "Display disconnected" : "Display unavailable",
-                                               systemImage: "display",
-                                               description: Text("Connect one Evnia 34M2C5601QA and refresh."))
+                        ContentUnavailableView(model.problemTitle, systemImage: "display",
+                                               description: Text(model.problemDetail))
                     }
                 } else if page == .lighting {
                     LightingView(model: model)
@@ -222,8 +221,9 @@ private struct DetailContent: View {
             defer { saving = false }
             do {
                 self.data = try await model.change(change, baseline: data, revision: revision)
-            } catch OperationFailure.refused {
+            } catch OperationFailure.refused(let refusal) {
                 notChanged = true
+                if refusal == .staleBaseline, let fresh = try? await model.details(page) { self.data = fresh }
             } catch OperationFailure.disconnected {
                 // The model has disconnected; the window shows the disconnected Monitor.
             } catch {
