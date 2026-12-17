@@ -1,6 +1,13 @@
 import CDisplay
 import Foundation
 import IOKit
+import OSLog
+
+private let lightLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "EvniaKit", category: "ambiglow")
+
+private func hex(_ bytes: [UInt8]) -> String {
+    bytes.map { String(format: "%02X", $0) }.joined(separator: " ")
+}
 
 protocol Connection {
     func validate() throws
@@ -51,6 +58,10 @@ private struct AppleDisplay: Connection, Adjustable {
         return Array(buffer.prefix(11))
     }
 
+    func rawGet(_ code: UInt8, extended: Bool) throws(MonitorError) -> [UInt8] {
+        try exchange(DDC.query(code: code, extended: extended), extended: extended)
+    }
+
     func detail(_ item: Item) throws -> Reading {
         try validate()
         return try DDC.decode(exchange(DDC.query(detail: item), extended: item.extended),
@@ -61,17 +72,27 @@ private struct AppleDisplay: Connection, Adjustable {
         // E2 doesn't echo the item. A standard reply between mode reads exposes
         // lagged replies even when two consecutive E2 responses would look equal.
         var anchor = Feature.brightness
-        let snapshot = try AmbiglowSnapshot.checked { item in
-            try Task.checkCancellation()
-            try validate()
-            if item == .mode {
-                guard try read(anchor).percent != nil else { throw MonitorError.invalidReply }
-                anchor = .volume
+        do {
+            let snapshot = try AmbiglowSnapshot.checked { item in
+                try Task.checkCancellation()
+                try validate()
+                if item == .mode {
+                    let marker = try read(anchor)
+                    lightLog.info("anchor \(String(describing: anchor), privacy: .public): \(hex(marker.reply), privacy: .public)")
+                    guard marker.percent != nil else { throw MonitorError.invalidReply }
+                    anchor = .volume
+                }
+                let reply = try exchange(item.getFrame, extended: true)
+                lightLog.info("read \(String(describing: item), privacy: .public): \(hex(reply), privacy: .public)")
+                return reply
             }
-            return try exchange(item.getFrame, extended: true)
+            try validate()
+            lightLog.info("snapshot \(String(describing: snapshot), privacy: .public)")
+            return snapshot
+        } catch {
+            lightLog.error("read failed: \(String(describing: error), privacy: .public)")
+            throw error
         }
-        try validate()
-        return snapshot
     }
 
     func apply(_ change: DetailChange, baseline: Readouts) throws -> Reading {
@@ -87,17 +108,29 @@ private struct AppleDisplay: Connection, Adjustable {
     }
 
     func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot) throws -> AmbiglowSnapshot {
-        try change.perform(baseline: baseline, read: lighting, validate: validate, probe: { item in
-            try validate()
-            switch item {
-            case .brightness: return try read(.brightness).reply
-            case .volume: return try read(.volume).reply
-            case .mode: return try exchange(AmbiglowItem.mode.getFrame, extended: true)
+        lightLog.notice("change \(String(describing: change), privacy: .public) from \(String(describing: baseline), privacy: .public)")
+        do {
+            let result = try change.perform(baseline: baseline, read: lighting, validate: validate, probe: { item in
+                try validate()
+                let reply: [UInt8]
+                switch item {
+                case .brightness: reply = try read(.brightness).reply
+                case .volume: reply = try read(.volume).reply
+                case .mode: reply = try exchange(AmbiglowItem.mode.getFrame, extended: true)
+                }
+                lightLog.info("marker \(String(describing: item), privacy: .public): \(hex(reply), privacy: .public)")
+                return reply
+            }) { packet in
+                lightLog.notice("send \(hex(packet), privacy: .public)")
+                try send(packet)
+                if case .effect = change { Thread.sleep(forTimeInterval: 1.8) }
+                else { Thread.sleep(forTimeInterval: 0.2) }
             }
-        }) { packet in
-            try send(packet)
-            if case .effect = change { Thread.sleep(forTimeInterval: 1.8) }
-            else { Thread.sleep(forTimeInterval: 0.2) }
+            lightLog.notice("confirmed \(String(describing: result), privacy: .public)")
+            return result
+        } catch {
+            lightLog.error("change failed: \(String(describing: error), privacy: .public)")
+            throw error
         }
     }
 
@@ -145,6 +178,44 @@ public actor Evnia {
             }
         }
         return try BrightnessCheck.run(on: display) { Task.isCancelled || interrupted() }
+    }
+}
+
+package struct ProbeReply: Sendable {
+    package let label: String
+    package let bytes: [UInt8]?
+    package let error: MonitorError?
+}
+
+extension Evnia {
+    // Get-only codes whose meaning is unknown on this unit. Nothing outside these lists is sent.
+    package static let standardProbes: [UInt8] = [0x72, 0xC9, 0xDF, 0xAC, 0xAE, 0xC0]
+    package static let extendedProbes: [UInt8] = [0x1B, 0x1E]
+
+    /// Read-only. Each Get sits between two different standard reads so a lagged reply shows up
+    /// as a wrong echo; extended codes are read twice because their replies don't echo the item.
+    package func probe() throws -> [ProbeReply] {
+        let display = try AppleDisplay()
+        var replies: [ProbeReply] = []
+        func record(_ label: String, _ work: () throws(MonitorError) -> [UInt8]) {
+            do { replies.append(ProbeReply(label: label, bytes: try work(), error: nil)) }
+            catch { replies.append(ProbeReply(label: label, bytes: nil, error: error)) }
+        }
+        func anchor(_ feature: Feature) { record("anchor \(feature)") { () throws(MonitorError) in try display.read(feature).reply } }
+        for code in Self.standardProbes {
+            anchor(.brightness)
+            record(String(format: "VCP %02X", code)) { () throws(MonitorError) in try display.rawGet(code, extended: false) }
+            anchor(.volume)
+        }
+        for code in Self.extendedProbes {
+            for pass in 1...2 {
+                anchor(pass == 1 ? .brightness : .volume)
+                record(String(format: "E2A0%02X pass %d", code, pass)) { () throws(MonitorError) in try display.rawGet(code, extended: true) }
+            }
+            anchor(.contrast)
+        }
+        try display.validate()
+        return replies
     }
 }
 
@@ -198,7 +269,6 @@ extension Evnia: PanelDevice {
         guard display.target == snapshot.target else { throw MonitorError.connectionChanged }
         let values: Readouts
         switch page {
-        case .firmware: values = Readouts(values: [:], lighting: nil)
         case .lighting: values = try Readouts(values: [:], lighting: display.lighting())
         default: values = try Readouts.checked(page.items, read: display.detail)
         }

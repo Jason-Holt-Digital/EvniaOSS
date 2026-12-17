@@ -42,7 +42,18 @@ extension Item {
         case .language: "Language"
         case .resolutionNotice: "Resolution notice"
         case .led: "Indicator light"
+        case .firmwareLevel: "Firmware"
+        case .mccsVersion: "DDC/CI version"
+        case .usageHours: "Usage"
+        case .verticalFrequency: "Refresh rate"
         }
+    }
+}
+
+extension Item {
+    static func temperatureName(_ value: Int) -> String {
+        [2:"Native", 4:"5000 K", 5:"6500 K", 6:"7500 K", 7:"8200 K", 8:"9300 K",
+         10:"11500 K", 11:"User RGB"][value] ?? "Unavailable"
     }
 }
 
@@ -57,9 +68,11 @@ extension Readouts {
         case .profile: return Item.sdrProfiles[value] ?? "HDR · \(String(format: "0x%02X", value))"
         case .sharpness: return "\(value * 10)%"
         case .gamma: return String(format: "%.1f", 1.0 + Double(value) / 100)
-        case .temperature:
-            return [2:"Native", 4:"5000 K", 5:"6500 K", 6:"7500 K", 7:"8200 K", 8:"9300 K",
-                    10:"11500 K", 11:"User RGB"][value] ?? "Unavailable"
+        case .temperature: return Item.temperatureName(value)
+        case .firmwareLevel: return String(format: "V%d%02X", value >> 8, value & 0xFF)
+        case .mccsVersion: return "MCCS \(value >> 8).\(value & 0xFF)"
+        case .usageHours: return "\(value) hours"
+        case .verticalFrequency: return String(format: "%.2f Hz", Double(value) / 100)
         case .colorSpace: return value == 2 ? "sRGB" : "Standard"
         case .response: return choice(["Off", "Fast", "Faster", "Fastest"])
         case .mbr, .shadows, .transparency, .led: return value == 0 ? "Off" : "Level \(value)"

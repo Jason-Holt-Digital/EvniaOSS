@@ -14,7 +14,7 @@ private func sample(_ item: Item, _ value: UInt16, _ max: UInt16) -> Reading {
         let frame = DDC.query(detail: item)
         #expect(frame[1] == 1)
         #expect(frame.reduce(0x6E ^ 0x51, ^) == 0)
-        #expect(![0x04,0x05,0x08,0x0B,0x0C,0xD6,0xC9,0xA4,0xF6,0xE2A038,0xE2A042].contains(item.rawValue))
+        #expect(![0x04,0x05,0x08,0x0B,0x0C,0xD6,0xA4,0xF6,0xE2A038,0xE2A042].contains(item.rawValue))
     }
     #expect(DDC.query(detail: .mbr) == [0x84, 1, 0xE2, 0xA0, 2, 0xFA])
     #expect(DDC.query(detail: .kvm) == [0x84, 1, 0xE2, 0xA0, 0x15, 0xED])
@@ -358,6 +358,91 @@ func exactParameterFramesAndInactiveRejection(mode: AmbiglowMode) throws {
     #expect(throws: MonitorError.unsafeBaseline) { try DetailChange.response(2).value(baseline: baseline, fresh: baseline) }
     #expect(throws: MonitorError.connectionChanged) {
         try DetailChange.mute(true).perform(baseline: baseline, read: { sample($0, 1, 2) },
+            validate: {}, send: { _ in Issue.record("Stale value produced a write") })
+    }
+}
+
+@Test func newSettingsSendOneTypedFrameAndConfirm() throws {
+    let base: [Item: Reading] = [.profile: sample(.profile, 31, 31), .multiView: sample(.multiView, 0, 0x200),
+                                 .sniper: sample(.sniper, 0, 2), .mbr: sample(.mbr, 0, 20)]
+    let cases: [(DetailChange, UInt16, UInt16, UInt8)] = [
+        (.transparency(2), 0, 4, 2), (.timeout(4), 2, 4, 4), (.smartContrast(true), 0, 255, 1),
+        (.sRGB(true), 0, 1, 2), (.temperature(4), 5, 13, 4), (.crosshair(1), 0, 2, 1), (.shadowBoost(3), 0, 3, 3)
+    ]
+    for (change, previous, max, expected) in cases {
+        let item = change.item
+        var values = base
+        values[item] = sample(item, previous, max)
+        let baseline = Readouts(values: values, lighting: nil)
+        var sent: [[UInt8]] = []
+        let result = try change.perform(baseline: baseline, read: { key in
+            if !sent.isEmpty && key == item { return sample(item, UInt16(expected), max) }
+            return try #require(values[key])
+        }, validate: {}, send: { sent.append($0) })
+        let packet = try #require(sent.first)
+        #expect(sent.count == 1)
+        if item.extended {
+            #expect(Array(packet.prefix(7)) == [0x86, 3, 0xE2, 0xA0, item.code, 0, expected])
+        } else {
+            #expect(Array(packet.prefix(5)) == [0x84, 3, item.code, 0, expected])
+        }
+        #expect(packet.reduce(0x6E ^ 0x51, ^) == 0)
+        #expect(result.current == UInt16(expected))
+        #expect(throws: MonitorError.updateNotConfirmed) {
+            try change.perform(baseline: baseline, read: { try #require(values[$0]) }, validate: {}, send: { _ in })
+        }
+        if item.extended {
+            // A lagging reply after the Set shows up as two different extension readings.
+            var after = 0
+            var lagged = false
+            #expect(throws: MonitorError.invalidReply) {
+                try change.perform(baseline: baseline, read: { key in
+                    guard lagged, key == item else { return try #require(values[key]) }
+                    after += 1
+                    return after == 1 ? try #require(values[item]) : sample(item, UInt16(expected), max)
+                }, validate: {}, send: { _ in lagged = true })
+            }
+        }
+    }
+}
+
+@Test func newSettingsRefuseLockedPresetsAndUnknownValues() {
+    func readouts(_ overrides: [Item: Reading]) -> Readouts {
+        var values: [Item: Reading] = [
+            .profile: sample(.profile, 31, 31), .multiView: sample(.multiView, 0, 0x200), .sniper: sample(.sniper, 0, 2),
+            .mbr: sample(.mbr, 0, 20), .smartContrast: sample(.smartContrast, 0, 255), .colorSpace: sample(.colorSpace, 0, 1),
+            .temperature: sample(.temperature, 5, 13), .crosshair: sample(.crosshair, 0, 2), .shadows: sample(.shadows, 0, 3),
+            .transparency: sample(.transparency, 0, 4), .timeout: sample(.timeout, 2, 4)
+        ]
+        values.merge(overrides) { $1 }
+        return Readouts(values: values, lighting: nil)
+    }
+    let refused: [(DetailChange, [Item: Reading], MonitorError)] = [
+        (.sRGB(true), [.profile: sample(.profile, 14, 31)], .unsafeBaseline),
+        (.temperature(4), [.profile: sample(.profile, 11, 31)], .unsafeBaseline),
+        (.temperature(11), [:], .unsupported),
+        (.temperature(9), [:], .unsupported),
+        (.smartContrast(true), [.profile: sample(.profile, 32, 31)], .unsafeBaseline),
+        (.smartContrast(true), [.multiView: sample(.multiView, 0x100, 0x200)], .unsafeBaseline),
+        (.smartContrast(true), [.sniper: sample(.sniper, 1, 2)], .unsafeBaseline),
+        (.smartContrast(true), [.mbr: sample(.mbr, 5, 20)], .unsafeBaseline),
+        (.shadowBoost(1), [.profile: sample(.profile, 32, 31)], .unsafeBaseline),
+        (.crosshair(1), [.multiView: sample(.multiView, 0x200, 0x200)], .unsafeBaseline),
+        (.crosshair(3), [:], .outOfRange),
+        (.transparency(5), [:], .outOfRange),
+        (.timeout(-1), [:], .outOfRange)
+    ]
+    for (change, overrides, error) in refused {
+        let data = readouts(overrides)
+        #expect(throws: error) {
+            try change.perform(baseline: data, read: { try #require(data.values[$0]) }, validate: {},
+                               send: { _ in Issue.record("Refused change produced a write") })
+        }
+    }
+    let baseline = readouts([:])
+    let changedElsewhere = readouts([.transparency: sample(.transparency, 3, 4)])
+    #expect(throws: MonitorError.connectionChanged) {
+        try DetailChange.transparency(1).perform(baseline: baseline, read: { try #require(changedElsewhere.values[$0]) },
             validate: {}, send: { _ in Issue.record("Stale value produced a write") })
     }
 }

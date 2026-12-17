@@ -3,16 +3,18 @@ import Foundation
 package enum DetailPage: String, CaseIterable, Sendable {
     case picture = "Picture", gaming = "Gaming", frame = "SmartFrame", lighting = "Ambiglow"
     case audio = "Sound", sources = "Input & USB", multi = "MultiView", screen = "Screen"
-    case menus = "On-screen menu", firmware = "Firmware"
+    case menus = "On-screen menu", firmware = "About"
 
     package var items: [Item] {
         switch self {
-        case .picture: [.profile, .sharpness, .smartContrast, .gamma, .temperature, .colorSpace]
+        case .picture: [.profile, .sharpness, .smartContrast, .gamma, .temperature, .colorSpace,
+                        .multiView, .sniper, .mbr]
         case .gaming: [.profile, .multiView, .adaptiveSync, .mbr, .mbrSync, .response, .lowLag,
                        .crosshair, .shadows, .sniper, .sniperLocation]
         case .frame: [.profile, .multiView, .sniper, .frame, .size, .frameBrightness,
                       .frameContrast, .horizontal, .vertical]
-        case .lighting, .firmware: []
+        case .lighting: []
+        case .firmware: [.firmwareLevel, .mccsVersion, .usageHours, .verticalFrequency]
         case .audio: [.mute, .multiView, .audioSource]
         case .sources: [.input, .automatic, .usbMode, .kvm, .standby]
         case .multi: [.multiView, .input, .pip]
@@ -32,6 +34,7 @@ package enum Item: UInt32, Sendable {
     case usbMode = 0xE2A012, kvm = 0xE2A015, standby = 0xE2A013, multiView = 0xA5, pip = 0xEC
     case scaling = 0x86, pixelOrbiting = 0x54, scan = 0xDA, menuX = 0xE2A00E, menuY = 0xE2A00F
     case transparency = 0xE2A010, timeout = 0xE2A011, language = 0xCC, resolutionNotice = 0xE9, led = 0xF2
+    case firmwareLevel = 0xC9, mccsVersion = 0xDF, usageHours = 0xC0, verticalFrequency = 0xAE
 
     package var extended: Bool { rawValue > 0xFF }
     var code: UInt8 { UInt8(truncatingIfNeeded: rawValue) }
@@ -72,6 +75,8 @@ package enum Item: UInt32, Sendable {
         case .timeout: return max == 4 && value <= 4
         case .language: return [1,2,3,4,5,6,7,8,9,10,11,12,13,14,18,20,22,23,26,30,36].contains(value)
         case .led: return max == 4 && value <= 4
+        case .firmwareLevel, .mccsVersion, .verticalFrequency: return value != 0
+        case .usageHours: return true
         }
     }
 
@@ -145,6 +150,8 @@ struct ProfileChange {
 
 package enum DetailChange: Sendable {
     case mute(Bool), sharpness(Int), indicator(Int), resolutionNotice(Bool), response(Int)
+    case transparency(Int), timeout(Int), smartContrast(Bool), sRGB(Bool), temperature(Int)
+    case crosshair(Int), shadowBoost(Int)
 
     package var item: Item {
         switch self {
@@ -153,44 +160,88 @@ package enum DetailChange: Sendable {
         case .indicator: .led
         case .resolutionNotice: .resolutionNotice
         case .response: .response
+        case .transparency: .transparency
+        case .timeout: .timeout
+        case .smartContrast: .smartContrast
+        case .sRGB: .colorSpace
+        case .temperature: .temperature
+        case .crosshair: .crosshair
+        case .shadowBoost: .shadows
+        }
+    }
+
+    /// Presets the monitor accepts from this app. User RGB and anything unread stay out.
+    package static let temperatures = [2, 4, 5, 6, 7, 8, 10]
+
+    /// Readings each change needs besides its own item, so guards use fresh values.
+    var guards: [Item] {
+        switch self {
+        case .sharpness, .shadowBoost, .sRGB, .temperature: [.profile]
+        case .response, .crosshair: [.multiView]
+        case .smartContrast: [.profile, .multiView, .sniper, .mbr]
+        default: []
         }
     }
 
     func value(baseline: Readouts, fresh: Readouts) throws -> UInt8 {
         guard let current = fresh.values[item], item.accepts(current), current == baseline.values[item]
         else { throw MonitorError.connectionChanged }
+        let profile = fresh[.profile]
+        let sdr = profile.map { Item.sdrProfiles[$0] != nil } ?? false
+        func level(_ value: Int, _ range: ClosedRange<Int>) throws -> UInt8 {
+            guard range.contains(value) else { throw MonitorError.outOfRange }
+            return UInt8(value)
+        }
         switch self {
         case .mute(let muted): return muted ? 1 : 2
-        case .indicator(let level):
-            guard (0...4).contains(level) else { throw MonitorError.outOfRange }
-            return UInt8(level)
+        case .indicator(let value): return try level(value, 0...4)
         case .resolutionNotice(let enabled): return enabled ? 2 : 0
         case .response(let step):
             guard fresh[.multiView] == 0, baseline[.multiView] == 0, (0...3).contains(step)
             else { throw MonitorError.unsafeBaseline }
             return UInt8(step)
         case .sharpness(let step):
-            guard let profile = fresh[.profile], profile == baseline[.profile],
-                  Item.sdrProfiles[profile] != nil, (0...10).contains(step)
+            guard let profile, profile == baseline[.profile], sdr, (0...10).contains(step)
             else { throw MonitorError.unsafeBaseline }
             return UInt8(step)
+        case .transparency(let value), .timeout(let value): return try level(value, 0...4)
+        case .crosshair(let value):
+            guard fresh[.multiView] == 0 else { throw MonitorError.unsafeBaseline }
+            return try level(value, 0...2)
+        case .shadowBoost(let value):
+            guard sdr else { throw MonitorError.unsafeBaseline }
+            return try level(value, 0...3)
+        case .smartContrast(let enabled):
+            guard sdr, fresh[.multiView] == 0, fresh[.sniper] == 0, fresh[.mbr] == 0
+            else { throw MonitorError.unsafeBaseline }
+            return enabled ? 1 : 0
+        case .sRGB(let enabled):
+            guard sdr, profile != 11, profile != 14 else { throw MonitorError.unsafeBaseline }
+            return enabled ? 2 : 0
+        case .temperature(let preset):
+            guard sdr, profile != 11, profile != 14 else { throw MonitorError.unsafeBaseline }
+            guard Self.temperatures.contains(preset) else { throw MonitorError.unsupported }
+            return UInt8(preset)
         }
     }
 
     func perform(baseline: Readouts, read: (Item) throws -> Reading, validate: () throws -> Void,
                  send: ([UInt8]) throws -> Void) throws -> Reading {
-        var items = [item]
-        if item == .sharpness { items.append(.profile) }
-        if item == .response { items.append(.multiView) }
-        let fresh = try Readouts.checked(items, read: read)
-        let packet = try DDC.adjustment(self, baseline: baseline, fresh: fresh)
+        let fresh = try Readouts.checked([item] + guards, read: read)
+        let value = try value(baseline: baseline, fresh: fresh)
+        let packet = DDC.adjustment(item, to: value)
         try validate()
         try Task.checkCancellation()
-        if let old = fresh.values[item], old.current == packet[4] { return old }
+        if let old = fresh.values[item], old.current == UInt16(value) { return old }
         try send(packet)
-        let checked = try read(item)
+        // Philips extension replies don't echo the item; a standard read between two
+        // matching extension reads exposes a reply that lags behind the request.
+        let checked = item.extended
+            ? try Readouts.checked([item], read: read).values[item]
+            : try read(item)
         try validate()
-        guard item.accepts(checked), checked.current == packet[4] else { throw MonitorError.updateNotConfirmed }
+        guard let checked, item.accepts(checked), checked.current == UInt16(value)
+        else { throw MonitorError.updateNotConfirmed }
         return checked
     }
 }

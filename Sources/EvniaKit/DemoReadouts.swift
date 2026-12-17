@@ -9,7 +9,8 @@ package struct DemoReadouts: Sendable {
         .frame: (0,1), .size: (1,0x107), .frameBrightness: (100,100), .frameContrast: (50,100),
         .horizontal: (0,7), .vertical: (0,7), .menuX: (50,100), .menuY: (50,100), .transparency: (0,4),
         .timeout: (2,4), .language: (2,255), .resolutionNotice: (0,2), .led: (2,4), .scaling: (42,8),
-        .pixelOrbiting: (0,1), .scan: (0,2)
+        .pixelOrbiting: (0,1), .scan: (0,2), .firmwareLevel: (0x0100, 0xC9),
+        .mccsVersion: (0x0202, 0xFFFF), .usageHours: (136, 0), .verticalFrequency: (20010, 0xFFFF)
     ]
 
     private var lighting = AmbiglowSnapshot(mode: .starryNight, color: .blue, brightness: .brightest, speed: .low)
@@ -68,7 +69,8 @@ package struct DemoReadouts: Sendable {
     }
 
     package mutating func apply(_ change: DetailChange, baseline: Readouts) throws -> Reading {
-        let updated = try change.value(baseline: baseline, fresh: baseline)
+        let fresh = try Readouts.checked([change.item] + change.guards, read: reading)
+        let updated = try change.value(baseline: baseline, fresh: fresh)
         values[change.item]?.0 = UInt16(updated)
         return try reading(change.item)
     }

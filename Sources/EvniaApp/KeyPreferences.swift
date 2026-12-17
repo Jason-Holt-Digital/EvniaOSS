@@ -1,5 +1,24 @@
+import ServiceManagement
 import SwiftUI
 import EvniaKit
+
+@Observable final class LoginItem {
+    private(set) var status = SMAppService.mainApp.status
+    private(set) var problem: String?
+    var enabled: Bool { status == .enabled || status == .requiresApproval }
+
+    func set(_ enabled: Bool) {
+        do {
+            if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            problem = nil
+        } catch {
+            problem = error.localizedDescription
+        }
+        status = SMAppService.mainApp.status
+    }
+
+    func refresh() { status = SMAppService.mainApp.status }
+}
 
 extension BrightnessKeyRouter.System {
     static let preview = Self(trusted: { false }, focusedDisplay: { nil }, install: { _ in nil })
@@ -8,6 +27,7 @@ extension BrightnessKeyRouter.System {
 @Observable final class KeySettings {
     private let defaults: UserDefaults?
     let router: BrightnessKeyRouter
+    let login: LoginItem?
     var showPreferences = false
     private(set) var status = BrightnessKeyRouter.Status.off
     var enabled: Bool {
@@ -19,6 +39,7 @@ extension BrightnessKeyRouter.System {
 
     init(model: PanelModel, defaults: UserDefaults?, system: BrightnessKeyRouter.System) {
         self.defaults = defaults
+        login = defaults == nil ? nil : LoginItem()
         enabled = defaults?.bool(forKey: "focusedBrightnessKeys") ?? false
         router = BrightnessKeyRouter(
             target: { [weak model] in model?.readyID },
@@ -28,7 +49,10 @@ extension BrightnessKeyRouter.System {
         refresh()
     }
 
-    func refresh() { status = router.setEnabled(enabled) }
+    func refresh() {
+        status = router.setEnabled(enabled)
+        login?.refresh()
+    }
 }
 
 struct KeyPreferences: View {
@@ -82,6 +106,22 @@ struct KeyPreferences: View {
                 }
             }
             .font(.callout).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+            if let login = settings.login {
+                Divider()
+                HStack {
+                    Label("Open at login", systemImage: "power").font(.headline)
+                    Spacer()
+                    Toggle("Open at login", isOn: Binding(get: { login.enabled }, set: { login.set($0) }))
+                        .toggleStyle(.switch).labelsHidden()
+                }
+                if login.status == .requiresApproval {
+                    Text("Allow \(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "this app") in System Settings → General → Login Items.")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if let problem = login.problem {
+                    Text(problem).font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 }

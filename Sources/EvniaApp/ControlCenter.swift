@@ -13,7 +13,7 @@ extension DetailPage {
         case .multi: "rectangle.split.2x1"
         case .screen: "display"
         case .menus: "menubar.rectangle"
-        case .firmware: "cpu"
+        case .firmware: "info.circle"
         }
     }
 }
@@ -67,8 +67,8 @@ struct ControlCenter: View {
                     }
                 }
                 .padding(.horizontal, 22).padding(.top, 14)
-                if page == .firmware {
-                    Firmware()
+                if page == .firmware && model.snapshot == nil {
+                    Firmware(model: model, data: nil)
                 } else if model.snapshot == nil {
                     if model.refreshing {
                         ProgressView("Checking display…").frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -78,6 +78,8 @@ struct ControlCenter: View {
                     }
                 } else if page == .lighting {
                     LightingView(model: model)
+                } else if page == .firmware {
+                    AboutDevice(model: model).id(model.revision)
                 } else {
                     DetailContent(model: model, page: page)
                         .id(LoadKey(page: page, revision: model.revision,
@@ -100,18 +102,64 @@ struct ControlCenter: View {
     }
 }
 
+private struct AboutDevice: View {
+    let model: PanelModel
+    @State private var data: Readouts?
+
+    var body: some View {
+        Firmware(model: model, data: data)
+            .task { data = try? await model.details(.firmware) }
+    }
+}
+
 private struct Firmware: View {
+    let model: PanelModel
+    let data: Readouts?
+    @State private var showSerial = false
+
     var body: some View {
         Form {
-            Section("Last seen in Windows · 16 December 2026") {
-                LabeledContent("Monitor", value: "V100")
+            if let snapshot = model.snapshot {
+                Section("This display") {
+                    LabeledContent("Model", value: "Philips Evnia 34M2C5601QA")
+                    LabeledContent("Serial number") {
+                        let serial = CGDisplaySerialNumber(snapshot.displayID)
+                        if serial == 0 {
+                            Text("Not reported")
+                        } else {
+                            Text(showSerial ? String(serial) : "•••• " + String(String(serial).suffix(2)))
+                                .monospacedDigit().textSelection(.enabled)
+                            Button(showSerial ? "Hide" : "Show") { showSerial.toggle() }
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                    ForEach([Item.firmwareLevel, .usageHours, .mccsVersion], id: \.self, content: reading)
+                    if let mode = CGDisplayCopyDisplayMode(snapshot.displayID) {
+                        LabeledContent("Resolution", value: "\(mode.pixelWidth) × \(mode.pixelHeight)")
+                    }
+                    reading(.verticalFrequency)
+                    LabeledContent("Input", value: model.inputName)
+                    LabeledContent("SmartImage", value: snapshot.profile.flatMap { Item.sdrProfiles[$0] } ?? "HDR or unavailable")
+                    if let light = model.lighting { LabeledContent("Ambiglow", value: light.mode.label) }
+                }
+            }
+            Section {
                 LabeledContent("USB hub", value: "V0137")
+            } header: {
+                Text("Last seen in Precision Center · 16 December 2026")
+            } footer: {
+                Text("The USB hub version can only be read on Windows.")
             }
             Section("How to check for updates") {
-                Text("These versions came from Precision Center, not a live check. This Mac doesn’t check or install firmware updates.")
+                Text("This Mac doesn’t check or install firmware updates.")
                 Text("Connect the display and USB data to a Windows PC. In Evnia Precision Center, choose Setup → Firmware Update.")
             }
         }.formStyle(.grouped)
+    }
+
+    private func reading(_ item: Item) -> some View {
+        LabeledContent(item.title, value: data.flatMap { $0[item] == nil ? nil : $0.label(item) }
+                       ?? (data == nil ? "Reading…" : "Not reported"))
     }
 }
 
@@ -175,13 +223,26 @@ private struct DetailContent: View {
                 }
             } else { field(.sharpness, data) }
         } header: { Text("Adjustments") }
+        let colorEditable = data.isSDR && data[.profile] != 11 && data[.profile] != 14
         Section {
-            field(.smartContrast, data)
-            field(.temperature, data)
+            if let raw = data[.smartContrast], data.isSDR, data[.multiView] == 0, data[.sniper] == 0, data[.mbr] == 0 {
+                Toggle("Smart Contrast", isOn: Binding(get: { raw == 1 }, set: { apply(.smartContrast($0)) }))
+                    .toggleStyle(.switch)
+            } else { field(.smartContrast, data) }
+            if let raw = data[.temperature], colorEditable, DetailChange.temperatures.contains(raw) {
+                Picker("Color temperature", selection: Binding(get: { raw }, set: { apply(.temperature($0)) })) {
+                    ForEach(DetailChange.temperatures, id: \.self) { Text(Item.temperatureName($0)).tag($0) }
+                }
+            } else { field(.temperature, data) }
             field(.gamma, data)
-            field(.colorSpace, data)
-        } header: { Text("Monitor settings") }
-          footer: { Text("Change color on the monitor. EasyRead and LowBlue lock color settings.") }
+            if let raw = data[.colorSpace], colorEditable {
+                Picker("Color space", selection: Binding(get: { raw }, set: { apply(.sRGB($0 == 2)) })) {
+                    Text("Standard").tag(0)
+                    Text("sRGB").tag(2)
+                }
+            } else { field(.colorSpace, data) }
+        } header: { Text("Color") }
+          footer: { Text("EasyRead and LowBlue lock color settings. Smart Contrast needs MultiView, Smart Sniper and Smart MBR off.") }
     }
 
     @ViewBuilder private func level(_ level: Level, _ title: String) -> some View {
@@ -234,8 +295,17 @@ private struct DetailContent: View {
         } header: { Text("Motion") }
           footer: { Text("Smart MBR uses strobing and can lock brightness. MultiView disables gaming adjustments.") }
         Section {
-            field(.crosshair, data)
-            field(.shadows, data, stored: !data.isSDR)
+            if let raw = data[.crosshair], data[.multiView] == 0 {
+                Picker("Crosshair", selection: Binding(get: { raw }, set: { apply(.crosshair($0)) })) {
+                    ForEach(0...2, id: \.self) { Text(["Off", "On", "Smart"][$0]).tag($0) }
+                }
+            } else { field(.crosshair, data) }
+            if let raw = data[.shadows], data.isSDR {
+                Picker("ShadowBoost", selection: Binding(get: { raw }, set: { apply(.shadowBoost($0)) })) {
+                    Text("Off").tag(0)
+                    ForEach(1...3, id: \.self) { Text("Level \($0)").tag($0) }
+                }
+            } else { field(.shadows, data, stored: !data.isSDR) }
             field(.sniper, data, stored: !data.isSDR)
             if data[.sniper] != 0 { field(.sniperLocation, data) }
         } header: { Text("Overlays") }
@@ -287,8 +357,22 @@ private struct DetailContent: View {
                         .toggleStyle(.switch)
                 } else { field(.resolutionNotice, data) }
             }
-            Section { rows([.language, .timeout, .transparency, .menuX, .menuY], data) }
+            Section {
+                if let raw = data[.transparency] {
+                    Picker("Transparency", selection: Binding(get: { raw }, set: { apply(.transparency($0)) })) {
+                        Text("Off").tag(0)
+                        ForEach(1...4, id: \.self) { Text("Level \($0)").tag($0) }
+                    }
+                } else { field(.transparency, data) }
+                if let raw = data[.timeout] {
+                    Picker("Timeout", selection: Binding(get: { raw }, set: { apply(.timeout($0)) })) {
+                        ForEach(0...4, id: \.self) { Text(["5 seconds", "10 seconds", "20 seconds", "30 seconds", "60 seconds"][$0]).tag($0) }
+                    }
+                } else { field(.timeout, data) }
+                rows([.language, .menuX, .menuY], data)
+            }
             header: { Text("Monitor menu") }
+            footer: { Text("Open the monitor menu with the joystick to see transparency and position.") }
         default: EmptyView()
         }
     }

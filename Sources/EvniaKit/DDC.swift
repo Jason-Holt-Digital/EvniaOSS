@@ -25,14 +25,17 @@ enum DDC {
         packet([0x01, feature.rawValue])
     }
 
-    static func query(detail item: Item) -> [UInt8] {
-        packet(item.extended ? [0x01, 0xE2, 0xA0, item.code] : [0x01, item.code])
+    static func query(code: UInt8, extended: Bool) -> [UInt8] {
+        packet(extended ? [0x01, 0xE2, 0xA0, code] : [0x01, code])
     }
 
-    static func adjustment(_ change: DetailChange, baseline: Readouts, fresh: Readouts) throws -> [UInt8] {
-        let value = try change.value(baseline: baseline, fresh: fresh)
+    static func query(detail item: Item) -> [UInt8] {
+        query(code: item.code, extended: item.extended)
+    }
+
+    static func adjustment(_ item: Item, to value: UInt8) -> [UInt8] {
         // The high byte of 8D controls screen blanking and must remain zero.
-        return packet([0x03, change.item.code, 0, value])
+        packet(item.extended ? [0x03, 0xE2, 0xA0, item.code, 0, value] : [0x03, item.code, 0, value])
     }
 
     static func adjustment(_ level: Level, to value: Int) throws -> [UInt8] {
