@@ -103,6 +103,15 @@ package struct Readouts: Sendable {
         return locks
     }
 
+    /// Whether All controls can change `item` with these readings, and if not, why.
+    package func availability(_ item: Item) -> Availability {
+        guard let requirements = item.requirements, self[item] != nil else { return .unavailable }
+        for requirement in requirements {
+            if let unmet = requirement.unmet(in: self) { return unmet }
+        }
+        return .editable
+    }
+
     static func checked(_ items: [Item], read: (Item) throws -> Reading) throws -> Self {
         var readings: [Item: Reading] = [:]
         let extended = items.filter(\.extended)
@@ -123,6 +132,66 @@ package struct Readouts: Sendable {
             readings[item] = result
         }
         return Self(values: readings, lighting: nil)
+    }
+}
+
+/// Another setting the user can see makes this one read only.
+package enum Lock: Sendable, Equatable {
+    case needsSDR
+    /// EasyRead or LowBlue.
+    case colorPreset
+    case multiView, smartSniper, smartMBR
+}
+
+package enum Availability: Sendable, Equatable {
+    case editable
+    case locked(Lock)
+    /// Read only on this Mac, or a reading it depends on is missing or outside what the app offers.
+    case unavailable
+}
+
+enum Requirement {
+    case sdr, notColorPreset, listedTemperature
+    case off(Item, Lock)
+
+    var read: Item? {
+        switch self {
+        case .sdr, .notColorPreset: .profile
+        case .listedTemperature: nil
+        case .off(let item, _): item
+        }
+    }
+
+    func unmet(in readouts: Readouts) -> Availability? {
+        switch self {
+        case .sdr:
+            guard readouts[.profile] != nil else { return .unavailable }
+            return readouts.isSDR ? nil : .locked(.needsSDR)
+        case .notColorPreset:
+            guard let profile = readouts[.profile] else { return .unavailable }
+            return [11, 14].contains(profile) ? .locked(.colorPreset) : nil
+        case .listedTemperature:
+            guard let preset = readouts[.temperature] else { return .unavailable }
+            return DetailChange.temperatures.contains(preset) ? nil : .unavailable
+        case .off(let item, let lock):
+            guard let value = readouts[item] else { return .unavailable }
+            return value == 0 ? nil : .locked(lock)
+        }
+    }
+}
+
+extension Item {
+    /// What must hold before this app may change the item; nil for items it only reads.
+    var requirements: [Requirement]? {
+        switch self {
+        case .mute, .led, .resolutionNotice, .transparency, .timeout: []
+        case .sharpness, .shadows: [.sdr]
+        case .colorSpace: [.sdr, .notColorPreset]
+        case .temperature: [.sdr, .notColorPreset, .listedTemperature]
+        case .response, .crosshair: [.off(.multiView, .multiView)]
+        case .smartContrast: [.sdr, .off(.multiView, .multiView), .off(.sniper, .smartSniper), .off(.mbr, .smartMBR)]
+        default: nil
+        }
     }
 }
 
@@ -175,19 +244,18 @@ package enum DetailChange: Sendable {
 
     /// Readings each change needs besides its own item, so guards use fresh values.
     var guards: [Item] {
-        switch self {
-        case .sharpness, .shadowBoost, .sRGB, .temperature: [.profile]
-        case .response, .crosshair: [.multiView]
-        case .smartContrast: [.profile, .multiView, .sniper, .mbr]
-        default: []
+        var reads: [Item] = []
+        for requirement in item.requirements ?? [] {
+            if let read = requirement.read, !reads.contains(read) { reads.append(read) }
         }
+        return reads
     }
 
     func value(baseline: Readouts, fresh: Readouts) throws -> UInt8 {
         guard let current = fresh.values[item], item.accepts(current), current == baseline.values[item]
         else { throw MonitorError.connectionChanged }
-        let profile = fresh[.profile]
-        let sdr = profile.map { Item.sdrProfiles[$0] != nil } ?? false
+        guard baseline.availability(item) == .editable, fresh.availability(item) == .editable
+        else { throw MonitorError.unsafeBaseline }
         func level(_ value: Int, _ range: ClosedRange<Int>) throws -> UInt8 {
             guard range.contains(value) else { throw MonitorError.outOfRange }
             return UInt8(value)
@@ -197,29 +265,18 @@ package enum DetailChange: Sendable {
         case .indicator(let value): return try level(value, 0...4)
         case .resolutionNotice(let enabled): return enabled ? 2 : 0
         case .response(let step):
-            guard fresh[.multiView] == 0, baseline[.multiView] == 0, (0...3).contains(step)
-            else { throw MonitorError.unsafeBaseline }
+            guard (0...3).contains(step) else { throw MonitorError.unsafeBaseline }
             return UInt8(step)
         case .sharpness(let step):
-            guard let profile, profile == baseline[.profile], sdr, (0...10).contains(step)
+            guard fresh[.profile] == baseline[.profile], (0...10).contains(step)
             else { throw MonitorError.unsafeBaseline }
             return UInt8(step)
         case .transparency(let value), .timeout(let value): return try level(value, 0...4)
-        case .crosshair(let value):
-            guard fresh[.multiView] == 0 else { throw MonitorError.unsafeBaseline }
-            return try level(value, 0...2)
-        case .shadowBoost(let value):
-            guard sdr else { throw MonitorError.unsafeBaseline }
-            return try level(value, 0...3)
-        case .smartContrast(let enabled):
-            guard sdr, fresh[.multiView] == 0, fresh[.sniper] == 0, fresh[.mbr] == 0
-            else { throw MonitorError.unsafeBaseline }
-            return enabled ? 1 : 0
-        case .sRGB(let enabled):
-            guard sdr, profile != 11, profile != 14 else { throw MonitorError.unsafeBaseline }
-            return enabled ? 2 : 0
+        case .crosshair(let value): return try level(value, 0...2)
+        case .shadowBoost(let value): return try level(value, 0...3)
+        case .smartContrast(let enabled): return enabled ? 1 : 0
+        case .sRGB(let enabled): return enabled ? 2 : 0
         case .temperature(let preset):
-            guard sdr, profile != 11, profile != 14 else { throw MonitorError.unsafeBaseline }
             guard Self.temperatures.contains(preset) else { throw MonitorError.unsupported }
             return UInt8(preset)
         }

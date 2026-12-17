@@ -433,3 +433,155 @@ func exactParameterFramesAndInactiveRejection(mode: AmbiglowMode) throws {
             validate: {}, send: { _ in Issue.record("Stale value produced a write") })
     }
 }
+
+private let editableChanges: [DetailChange] = [
+    .mute(true), .sharpness(6), .indicator(0), .resolutionNotice(true), .response(3), .transparency(2),
+    .timeout(4), .smartContrast(true), .sRGB(true), .temperature(4), .crosshair(1), .shadowBoost(3)
+]
+
+/// Readings across every condition a setting guard depends on, with and without the settings themselves.
+private let availabilityGrid: [Readouts] = {
+    let settings: [Item: Reading] = [
+        .sharpness: sample(.sharpness, 5, 10), .smartContrast: sample(.smartContrast, 0, 255),
+        .colorSpace: sample(.colorSpace, 0, 1), .response: sample(.response, 0, 3), .crosshair: sample(.crosshair, 0, 2),
+        .shadows: sample(.shadows, 0, 3), .mute: sample(.mute, 2, 2), .led: sample(.led, 2, 4),
+        .resolutionNotice: sample(.resolutionNotice, 0, 2), .transparency: sample(.transparency, 0, 4),
+        .timeout: sample(.timeout, 2, 4)
+    ]
+    var grid: [Readouts] = []
+    for profile: UInt16? in [nil, 0, 11, 14, 31, 32] {
+        for multiView: UInt16? in [nil, 0, 0x100] {
+            for sniper: UInt16? in [nil, 0, 1] {
+                for mbr: UInt16? in [nil, 0, 5] {
+                    for temperature: UInt16 in [5, 11] {
+                        var values: [Item: Reading] = [:]
+                        if let profile { values[.profile] = sample(.profile, profile, 31) }
+                        if let multiView { values[.multiView] = sample(.multiView, multiView, 0x200) }
+                        if let sniper { values[.sniper] = sample(.sniper, sniper, 2) }
+                        if let mbr { values[.mbr] = sample(.mbr, mbr, 20) }
+                        grid.append(Readouts(values: values, lighting: nil))
+                        values.merge(settings) { $1 }
+                        values[.temperature] = sample(.temperature, temperature, 13)
+                        grid.append(Readouts(values: values, lighting: nil))
+                    }
+                }
+            }
+        }
+    }
+    return grid
+}()
+
+@Test func availabilityMatchesTheControlsAllControlsOffered() {
+    // An independent copy of the editability rules, so availability cannot drift from what the controls offer.
+    func offered(_ item: Item, _ data: Readouts) -> Bool {
+        let colorEditable = data.isSDR && data[.profile] != 11 && data[.profile] != 14
+        guard let raw = data[item] else { return false }
+        switch item {
+        case .sharpness, .shadows: return data.isSDR
+        case .smartContrast: return data.isSDR && data[.multiView] == 0 && data[.sniper] == 0 && data[.mbr] == 0
+        case .temperature: return colorEditable && DetailChange.temperatures.contains(raw)
+        case .colorSpace: return colorEditable
+        case .response, .crosshair: return data[.multiView] == 0
+        case .mute, .led, .resolutionNotice, .transparency, .timeout: return true
+        default: return false
+        }
+    }
+    let items = Set(DetailPage.allCases.flatMap(\.items))
+    for data in availabilityGrid {
+        for item in items {
+            #expect((data.availability(item) == .editable) == offered(item, data), "\(item) with \(data.values)")
+        }
+    }
+}
+
+@Test func availabilityNamesTheLock() {
+    func data(_ values: [Item: Reading]) -> Readouts {
+        var all: [Item: Reading] = [
+            .profile: sample(.profile, 31, 31), .multiView: sample(.multiView, 0, 0x200), .sniper: sample(.sniper, 0, 2),
+            .mbr: sample(.mbr, 0, 20), .sharpness: sample(.sharpness, 5, 10), .smartContrast: sample(.smartContrast, 0, 255),
+            .colorSpace: sample(.colorSpace, 0, 1), .temperature: sample(.temperature, 5, 13),
+            .response: sample(.response, 0, 3), .crosshair: sample(.crosshair, 0, 2), .shadows: sample(.shadows, 0, 3)
+        ]
+        all.merge(values) { $1 }
+        return Readouts(values: all, lighting: nil)
+    }
+    let hdr = data([.profile: sample(.profile, 32, 31)])
+    let easyRead = data([.profile: sample(.profile, 14, 31)])
+    let lowBlue = data([.profile: sample(.profile, 11, 31)])
+    let multiView = data([.multiView: sample(.multiView, 0x200, 0x200)])
+    let cases: [(Readouts, Item, Availability)] = [
+        (data([:]), .smartContrast, .editable),
+        (hdr, .sharpness, .locked(.needsSDR)), (hdr, .shadows, .locked(.needsSDR)), (hdr, .colorSpace, .locked(.needsSDR)),
+        (easyRead, .colorSpace, .locked(.colorPreset)), (lowBlue, .temperature, .locked(.colorPreset)),
+        (easyRead, .sharpness, .editable),
+        (multiView, .response, .locked(.multiView)), (multiView, .crosshair, .locked(.multiView)),
+        (multiView, .smartContrast, .locked(.multiView)),
+        (data([.sniper: sample(.sniper, 1, 2)]), .smartContrast, .locked(.smartSniper)),
+        (data([.mbr: sample(.mbr, 5, 20)]), .smartContrast, .locked(.smartMBR)),
+        (data([.temperature: sample(.temperature, 11, 13)]), .temperature, .unavailable),
+        (Readouts(values: [.sharpness: sample(.sharpness, 5, 10)], lighting: nil), .sharpness, .unavailable),
+        (data([:]), .mute, .unavailable),
+        (data([:]), .gamma, .unavailable)
+    ]
+    for (readouts, item, expected) in cases {
+        #expect(readouts.availability(item) == expected, "\(item)")
+    }
+}
+
+@Test func changesWriteExactlyWhenAvailabilitySaysEditable() {
+    for change in editableChanges {
+        let item = change.item
+        for data in availabilityGrid where data[item] != nil {
+            var sent = 0
+            let availability = data.availability(item)
+            do {
+                _ = try change.perform(baseline: data, read: { key in
+                    guard let reading = data.values[key] else { throw MonitorError.unsupported }
+                    return reading
+                }, validate: {}, send: { _ in sent += 1 })
+                Issue.record("\(change) confirmed a write the fake monitor never applied")
+            } catch {
+                if availability == .editable {
+                    #expect(sent == 1 && error as? MonitorError == .updateNotConfirmed, "\(change) with \(data.values)")
+                } else {
+                    #expect(sent == 0, "\(change) wrote while \(availability)")
+                    if case .locked = availability, change.guards.allSatisfy({ data[$0] != nil }) {
+                        #expect(error as? MonitorError == .unsafeBaseline)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Test func freshReadsCoverEveryGuard() {
+    #expect(DetailChange.sharpness(0).guards == [.profile])
+    #expect(DetailChange.shadowBoost(0).guards == [.profile])
+    #expect(DetailChange.sRGB(true).guards == [.profile])
+    #expect(DetailChange.temperature(4).guards == [.profile])
+    #expect(DetailChange.response(0).guards == [.multiView])
+    #expect(DetailChange.crosshair(0).guards == [.multiView])
+    #expect(DetailChange.smartContrast(true).guards == [.profile, .multiView, .sniper, .mbr])
+    for change in [DetailChange.mute(true), .indicator(0), .resolutionNotice(true), .transparency(0), .timeout(0)] {
+        #expect(change.guards.isEmpty)
+    }
+    for change in editableChanges {
+        let read = Set([change.item] + change.guards)
+        for data in availabilityGrid {
+            let fresh = Readouts(values: data.values.filter { read.contains($0.key) }, lighting: nil)
+            #expect(fresh.availability(change.item) == data.availability(change.item), "\(change)")
+        }
+    }
+}
+
+@Test func refusesWhenTheBaselineWasLocked() {
+    let fresh = Readouts(values: [.profile: sample(.profile, 31, 31), .multiView: sample(.multiView, 0, 0x200),
+                                  .sniper: sample(.sniper, 0, 2), .mbr: sample(.mbr, 0, 20),
+                                  .smartContrast: sample(.smartContrast, 0, 255)], lighting: nil)
+    var values = fresh.values
+    values[.sniper] = sample(.sniper, 1, 2)
+    let baseline = Readouts(values: values, lighting: nil)
+    #expect(throws: MonitorError.unsafeBaseline) {
+        try DetailChange.smartContrast(true).value(baseline: baseline, fresh: fresh)
+    }
+}
