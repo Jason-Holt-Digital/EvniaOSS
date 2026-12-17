@@ -9,8 +9,9 @@ import Testing
     let action = ProcessInfo.processInfo.environment["EVNIA_SINGLE_TRIAL"]
     guard action == "read-lighting" || action == "static-to-starry-once", watchForInterruption()
     else { throw MonitorError.unsafeBaseline }
-    let lock = open("/tmp/evnia-phlc461-rear-brightness.lock",
-                    O_RDWR | O_CREAT | O_NOFOLLOW | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
+    let lock = open(
+        "/tmp/evnia-phlc461-rear-brightness.lock",
+        O_RDWR | O_CREAT | O_NOFOLLOW | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
     guard lock >= 0 else { throw MonitorError.busy }
     defer { close(lock) }
     let model = PanelModel()
@@ -20,14 +21,16 @@ import Testing
     func observed(_ phase: String) async throws -> AmbiglowSnapshot {
         while model.isRunning(.lighting) { try await Task.sleep(for: .milliseconds(20)) }
         let state = try #require(model.lighting)
-        print("\(phase): \(state.mode), color \(String(describing: state.color)), brightness \(String(describing: state.brightness)), speed \(String(describing: state.speed))")
+        print(
+            "\(phase): \(state.mode), color \(String(describing: state.color)), brightness \(String(describing: state.brightness)), speed \(String(describing: state.speed))"
+        )
         return state
     }
     model.loadLighting()
     let baseline = try await observed("Fresh app reading")
     guard action == "static-to-starry-once" else { return }
     guard baseline.mode == .staticMode, baseline.color == .blue, baseline.brightness == .brightest,
-          baseline.speed == nil, model.supportsLightingEdits, !interrupted(), !Task.isCancelled
+        baseline.speed == nil, model.supportsLightingEdits, !interrupted(), !Task.isCancelled
     else { throw MonitorError.unsafeBaseline }
     model.changeLighting(.effect(.starryNight), from: baseline)
     let result = try await observed("App readback")

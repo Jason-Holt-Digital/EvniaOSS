@@ -1,6 +1,7 @@
 import AppIntents
 import EvniaKit
 import Testing
+
 @testable import EvniaApp
 
 @MainActor
@@ -101,7 +102,7 @@ struct BrightnessIntentTests {
             (.targetMissing, .disconnected), (.ambiguousTarget, .unavailable),
             (.serviceUnavailable, .disconnected), (.unsupported, .unavailable),
             (.updateNotConfirmed, .notConfirmed), (.invalidReply, .notConfirmed),
-            (.transport(-1), .notConfirmed), (.outOfRange, .outOfRange)
+            (.transport(-1), .notConfirmed), (.outOfRange, .outOfRange),
         ]
         for (error, expected) in failures {
             f.failure = error

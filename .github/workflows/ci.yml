@@ -38,5 +38,6 @@ jobs:
           echo "Xcode $XCODE_VERSION is not on this image." >&2
           exit 1
 
+      - run: swift format lint --strict --parallel --recursive Sources Tests Package.swift scripts/front-window.swift
       - run: swift test --jobs 3
       - run: sh build-app.sh release

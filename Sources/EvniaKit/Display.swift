@@ -1,7 +1,7 @@
+import CDisplay
 import CoreGraphics
 import Foundation
 import IOKit
-import CDisplay
 
 struct Display: Equatable {
     let name: String
@@ -77,10 +77,10 @@ struct Target: Equatable {
     private static func externalDisplays() throws -> [Display] {
         try entries("IOMobileFramebuffer") { entry in
             guard property(entry, "external") as? Bool == true,
-                  let attributes = property(entry, "DisplayAttributes") as? [String: Any],
-                  let product = attributes["ProductAttributes"] as? [String: Any],
-                  let vendor = product["LegacyManufacturerID"] as? Int,
-                  let model = product["ProductID"] as? Int
+                let attributes = property(entry, "DisplayAttributes") as? [String: Any],
+                let product = attributes["ProductAttributes"] as? [String: Any],
+                let vendor = product["LegacyManufacturerID"] as? Int,
+                let model = product["ProductID"] as? Int
             else { return nil }
             return Display(
                 name: product["ProductName"] as? String ?? "",
@@ -97,7 +97,8 @@ struct Target: Equatable {
     private static func proxies(on number: Int?) throws -> [UInt64] {
         try entries("DCPAVServiceProxy") { entry in
             guard property(entry, "Location") as? String == "External",
-                  port(entry, prefix: "dcpext") == number else { return nil }
+                port(entry, prefix: "dcpext") == number
+            else { return nil }
             var id: UInt64 = 0
             guard IORegistryEntryGetRegistryEntryID(entry, &id) == KERN_SUCCESS else {
                 throw MonitorError.serviceUnavailable

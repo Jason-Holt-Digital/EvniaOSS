@@ -32,9 +32,11 @@ public actor Evnia {
 
     private func snapshot(on monitor: ConnectedMonitor) throws -> [Measurement] {
         let values = Feature.allCases.map { feature in
-            Measurement(feature: feature, value: Result { () throws(MonitorError) in
-                try monitor.read(feature)
-            })
+            Measurement(
+                feature: feature,
+                value: Result { () throws(MonitorError) in
+                    try monitor.read(feature)
+                })
         }
         try monitor.validate()
         return values
@@ -69,8 +71,9 @@ extension Evnia {
         let monitor = try connect()
         var replies: [ProbeReply] = []
         func record(_ label: String, _ work: () throws(MonitorError) -> [UInt8]) {
-            do { replies.append(ProbeReply(label: label, bytes: try work(), error: nil)) }
-            catch { replies.append(ProbeReply(label: label, bytes: nil, error: error)) }
+            do { replies.append(ProbeReply(label: label, bytes: try work(), error: nil)) } catch {
+                replies.append(ProbeReply(label: label, bytes: nil, error: error))
+            }
         }
         func anchor(_ feature: Feature) { record("anchor \(feature)") { () throws(MonitorError) in try monitor.read(feature).reply } }
         for code in Self.standardProbes {
@@ -81,7 +84,8 @@ extension Evnia {
         for code in Self.extendedProbes {
             for pass in 1...2 {
                 anchor(pass == 1 ? .brightness : .volume)
-                record(String(format: "E2A0%02X pass %d", code, pass)) { () throws(MonitorError) in try monitor.rawGet(code, extended: true) }
+                record(String(format: "E2A0%02X pass %d", code, pass)) { () throws(MonitorError) in try monitor.rawGet(code, extended: true)
+                }
             }
             anchor(.contrast)
         }
@@ -169,8 +173,10 @@ extension Evnia: PanelDevice {
         try self.change(on: snapshot) { try change.perform(baseline: baseline, on: $0) }
     }
 
-    package func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot,
-                         on snapshot: PanelSnapshot) async throws -> AmbiglowSnapshot {
+    package func setRear(
+        _ change: LightingChange, baseline: AmbiglowSnapshot,
+        on snapshot: PanelSnapshot
+    ) async throws -> AmbiglowSnapshot {
         try self.change(on: snapshot) { try Ambiglow(monitor: $0).apply(change, from: baseline) }
     }
 }
@@ -185,7 +191,7 @@ package struct BrightnessCheck: Sendable {
     static func run(on monitor: ConnectedMonitor, cancelled: () -> Bool) throws -> Self {
         let before = try monitor.read(.brightness)
         guard before.current == DDC.Brightness.original.rawValue, before.maximum == 100,
-              before.reply[5] == 0, try monitor.read(.brightness) == before
+            before.reply[5] == 0, try monitor.read(.brightness) == before
         else { throw MonitorError.unsafeBaseline }
         try monitor.validate()
         if cancelled() { throw CancellationError() }
@@ -203,8 +209,9 @@ package struct BrightnessCheck: Sendable {
         let (restored, confirmed, attempts) = try restore(before, on: monitor)
         let dimmed = try attempt.get()
         if cancelled() { throw CancellationError() }
-        return Self(before: before, dimmed: dimmed, restored: restored, confirmed: confirmed,
-                    restoreAttempts: attempts)
+        return Self(
+            before: before, dimmed: dimmed, restored: restored, confirmed: confirmed,
+            restoreAttempts: attempts)
     }
 
     private static func restore(_ before: Reading, on monitor: ConnectedMonitor) throws -> (Reading, Reading, Int) {

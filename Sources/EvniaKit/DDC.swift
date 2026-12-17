@@ -1,5 +1,8 @@
 public enum Feature: UInt8, CaseIterable, Sendable {
-    case brightness = 0x10, contrast = 0x12, volume = 0x62, input = 0x60
+    case brightness = 0x10
+    case contrast = 0x12
+    case volume = 0x62
+    case input = 0x60
 }
 
 public struct Reading: Sendable, Equatable {
@@ -10,7 +13,8 @@ public struct Reading: Sendable, Equatable {
 
 public enum MonitorError: Error, Equatable {
     case targetMissing, ambiguousTarget, connectionChanged, serviceUnavailable
-    case transport(Int32), invalidReply, unsupported
+    case transport(Int32)
+    case invalidReply, unsupported
     case unsafeBaseline, dimNotConfirmed, restoreUnconfirmed
     case outOfRange, updateNotConfirmed, busy
 
@@ -63,7 +67,8 @@ enum DDC {
     }
 
     enum Brightness: UInt8 {
-        case dip = 95, original = 100
+        case dip = 95
+        case original = 100
 
         var packet: [UInt8] {
             DDC.packet([0x03, Feature.brightness.rawValue, 0, rawValue])
@@ -80,8 +85,8 @@ enum DDC {
         guard bytes.count >= 6, bytes[0] == 0x6E, bytes[1] & 0x80 != 0 else { throw .invalidReply }
         let end = Int(bytes[1] & 0x7F) + 2
         guard end >= 5, end < bytes.count, bytes[2] == 0xE3,
-              UInt16(bytes[3]) << 8 | UInt16(bytes[4]) == offset,
-              checksumMatches(Array(bytes[...end]))
+            UInt16(bytes[3]) << 8 | UInt16(bytes[4]) == offset,
+            checksumMatches(Array(bytes[...end]))
         else { throw .invalidReply }
         return Array(bytes[5..<end])
     }
@@ -92,8 +97,8 @@ enum DDC {
 
     static func decode(_ bytes: [UInt8], echo: UInt8) throws(MonitorError) -> Reading {
         guard bytes.count == 11, bytes[0] == 0x6E, bytes[1] == 0x88,
-              bytes[2] == 0x02, bytes[4] == echo,
-              bytes[5] <= 1, checksumMatches(bytes)
+            bytes[2] == 0x02, bytes[4] == echo,
+            bytes[5] <= 1, checksumMatches(bytes)
         else { throw .invalidReply }
         if bytes[3] == 1 { throw .unsupported }
         guard bytes[3] == 0 else { throw .invalidReply }

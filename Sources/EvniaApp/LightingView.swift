@@ -1,5 +1,5 @@
-import SwiftUI
 import EvniaKit
+import SwiftUI
 
 extension AmbiglowMode {
     var label: String {
@@ -76,8 +76,9 @@ struct QuickLighting: View {
                         Image(systemName: expanded ? "chevron.up" : "chevron.down")
                             .font(.caption.weight(.bold)).foregroundStyle(.secondary)
                     } else if failed {
-                        Label(model.notice(.lighting) == .couldNotConfirm ? "Refresh" : "Retry",
-                              systemImage: "arrow.clockwise")
+                        Label(
+                            model.notice(.lighting) == .couldNotConfirm ? "Refresh" : "Retry",
+                            systemImage: "arrow.clockwise")
                     } else {
                         Text("Checking…").foregroundStyle(.secondary)
                     }
@@ -135,14 +136,18 @@ private struct LightingControls: View {
     }
 
     @ViewBuilder private var rows: some View {
-        DisplayMenu(title: "Effect", current: light.mode, options: LightingChange.effects,
-                    separate: .off, label: \.label) {
+        DisplayMenu(
+            title: "Effect", current: light.mode, options: LightingChange.effects,
+            separate: .off, label: \.label
+        ) {
             model.changeLighting(.effect($0), from: light)
         }
         if let color = light.color {
             if compact { Divider() }
-            DisplayMenu(title: "Stored color", current: color, options: AmbiglowColor.allCases,
-                        swatch: color, label: \.name) {
+            DisplayMenu(
+                title: "Stored color", current: color, options: AmbiglowColor.allCases,
+                swatch: color, label: \.name
+            ) {
                 model.changeLighting(.color($0), from: light)
             }
         }
@@ -173,9 +178,14 @@ struct DisplayMenu<Value: Hashable>: View {
 
     var body: some View {
         Menu {
-            Picker(title, selection: Binding(get: { current }, set: { value in
-                if value != current { select(value) }
-            })) {
+            Picker(
+                title,
+                selection: Binding(
+                    get: { current },
+                    set: { value in
+                        if value != current { select(value) }
+                    })
+            ) {
                 ForEach(options, id: \.self) { option in Text(label(option)).tag(option) }
                 if let separate {
                     Divider()
@@ -209,17 +219,21 @@ struct DisplayMenu<Value: Hashable>: View {
 private struct ColorDot: View {
     let color: AmbiglowColor
     var body: some View {
-        Circle().fill(color == .rainbow ? AnyShapeStyle(AngularGradient(
-            colors: [.red, .yellow, .green, .blue, .purple, .red], center: .center
-        )) : AnyShapeStyle(color.swatch.gradient))
+        Circle().fill(
+            color == .rainbow
+                ? AnyShapeStyle(
+                    AngularGradient(
+                        colors: [.red, .yellow, .green, .blue, .purple, .red], center: .center
+                    )) : AnyShapeStyle(color.swatch.gradient)
+        )
         .overlay(Circle().stroke(.white.opacity(0.25), lineWidth: 0.6))
         .frame(width: 14, height: 14)
         .accessibilityHidden(true)
     }
 }
 
-private extension AmbiglowColor {
-    var name: String { String(describing: self).capitalized }
+extension AmbiglowColor {
+    fileprivate var name: String { String(describing: self).capitalized }
 }
 
 struct LightingView: View {
@@ -240,7 +254,8 @@ struct LightingView: View {
                             Text("Rear lighting")
                             Spacer()
                             if model.isRunning(.lighting) {
-                                ProgressView().controlSize(.small); Text("Checking…")
+                                ProgressView().controlSize(.small)
+                                Text("Checking…")
                             } else if model.notice(.lighting) == .notChanged {
                                 Text("Not changed")
                             }
@@ -252,10 +267,12 @@ struct LightingView: View {
                     }
                 }.formStyle(.grouped)
             } else if model.notice(.lighting) == .couldNotConfirm {
-                ContentUnavailableView("Couldn’t confirm", systemImage: "lightbulb.slash",
+                ContentUnavailableView(
+                    "Couldn’t confirm", systemImage: "lightbulb.slash",
                     description: Text("The monitor didn’t confirm the Ambiglow change. Refresh to see its lights."))
             } else if model.notice(.lighting) != nil {
-                ContentUnavailableView("Lights unavailable", systemImage: "lightbulb.slash",
+                ContentUnavailableView(
+                    "Lights unavailable", systemImage: "lightbulb.slash",
                     description: Text("Check Ambiglow on the monitor and refresh."))
             } else {
                 ProgressView("Reading Ambiglow…").controlSize(.small)
@@ -296,11 +313,13 @@ struct LightingView: View {
             if effect == .off {
                 ink
             } else {
-                MeshGradient(width: 3, height: 3, points: [
-                    [0,0], [0.45,0], [1,0],
-                    [0,0.5], [0.74,0.94], [1,0.12],
-                    [0,1], [0.6,1], [1,1]
-                ], colors: [ink, ink, .indigo, ink, .indigo, .purple, ink, .blue, light.color?.swatch ?? .cyan])
+                MeshGradient(
+                    width: 3, height: 3,
+                    points: [
+                        [0, 0], [0.45, 0], [1, 0],
+                        [0, 0.5], [0.74, 0.94], [1, 0.12],
+                        [0, 1], [0.6, 1], [1, 1],
+                    ], colors: [ink, ink, .indigo, ink, .indigo, .purple, ink, .blue, light.color?.swatch ?? .cyan])
                 if effect == .starryNight {
                     Canvas { context, size in
                         for i in 1...58 {

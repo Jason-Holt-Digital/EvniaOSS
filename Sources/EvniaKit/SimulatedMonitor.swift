@@ -45,13 +45,15 @@ package final class SimulatedMonitor: DDCTransport {
     }
 
     /// An illustrative capabilities string in the MCCS format, not one read from the PHLC461.
-    static let capabilityString = "(prt(lcd)type(LCD)model(34M2C5601QA)cmds(01 02 03 0C E3 F3)"
+    static let capabilityString =
+        "(prt(lcd)type(LCD)model(34M2C5601QA)cmds(01 02 03 0C E3 F3)"
         + "vcp(10 12 14(02 04 05 06 07 08 0A 0B) 60(0F 11 12 15) 62 72 87 8D(01 02) AE C0 C9 DC DF E2(A0) EB F0)"
         + "mccs_ver(2.2))"
 
     static let target = Target(
-        display: Display(name: "34M2C5601QA", manufacturer: "PHL", vendor: 0x410C, product: 0xC461,
-                         edid: "simulated", port: 1),
+        display: Display(
+            name: "34M2C5601QA", manufacturer: "PHL", vendor: 0x410C, product: 0xC461,
+            edid: "simulated", port: 1),
         proxyID: 0, displayID: 0xE71A_0001)
 
     private let state: Mutex<State>
@@ -208,7 +210,8 @@ package final class SimulatedMonitor: DDCTransport {
     // Frames arrive without the 0x6E address byte; the checksum still covers it and the 0x51 host byte.
     private static func receive(_ frame: [UInt8], state: inout State) {
         guard frame.count >= 3, frame[0] == 0x80 | UInt8(frame.count - 2),
-              frame.reduce(0x6E ^ 0x51, ^) == 0 else { return }
+            frame.reduce(0x6E ^ 0x51, ^) == 0
+        else { return }
         let payload = Array(frame.dropFirst().dropLast())
         if payload.count == 3, payload[0] == 0xF3 {
             let offset = Int(payload[1]) << 8 | Int(payload[2])
@@ -239,9 +242,12 @@ package final class SimulatedMonitor: DDCTransport {
 
     static func reply(to code: UInt32, echo: UInt8, setting: Setting?) -> [UInt8] {
         let result: UInt8 = setting == nil ? 1 : 0
-        let maximum = setting?.maximum ?? 0, current = setting?.current ?? 0
-        let bytes: [UInt8] = [0x6E, 0x88, 0x02, result, echo, 0,
-                              UInt8(maximum >> 8), UInt8(maximum & 0xFF), UInt8(current >> 8), UInt8(current & 0xFF)]
+        let maximum = setting?.maximum ?? 0
+        let current = setting?.current ?? 0
+        let bytes: [UInt8] = [
+            0x6E, 0x88, 0x02, result, echo, 0,
+            UInt8(maximum >> 8), UInt8(maximum & 0xFF), UInt8(current >> 8), UInt8(current & 0xFF),
+        ]
         return bytes + [bytes.reduce(0x50, ^)]
     }
 

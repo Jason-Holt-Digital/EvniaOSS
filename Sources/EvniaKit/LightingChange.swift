@@ -1,5 +1,8 @@
 package enum LightingChange: Sendable {
-    case effect(AmbiglowMode), brightness(AmbiglowBrightness), color(AmbiglowColor), speed(AmbiglowSpeed)
+    case effect(AmbiglowMode)
+    case brightness(AmbiglowBrightness)
+    case color(AmbiglowColor)
+    case speed(AmbiglowSpeed)
 
     package static let effects = AmbiglowMode.allCases.filter { $0 != .off }
 

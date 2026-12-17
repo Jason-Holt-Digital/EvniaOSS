@@ -64,7 +64,7 @@ package struct DisplayReport: Sendable {
     /// Philips extension codes the app reads, as the byte after `E2 A0`.
     static let philipsCodes: [(code: UInt8, name: String)] =
         Item.allCases.filter(\.extended).map { ($0.code, "\($0)") }
-            + AmbiglowItem.allCases.map { ($0.rawValue, "ambiglow \($0)") }
+        + AmbiglowItem.allCases.map { ($0.rawValue, "ambiglow \($0)") }
 
     struct Entry: Sendable {
         let display: Display
@@ -102,7 +102,7 @@ package struct DisplayReport: Sendable {
         /// Both passes answered, both Marker reads named themselves, and the two replies agree.
         var consistent: Bool {
             guard passes.count == 2, passes.allSatisfy({ (try? $0.marker.get()) != nil }),
-                  let first = try? passes[0].value.get(), let second = try? passes[1].value.get()
+                let first = try? passes[0].value.get(), let second = try? passes[1].value.get()
             else { return false }
             return first == second
         }
@@ -126,17 +126,20 @@ package struct DisplayReport: Sendable {
         guard item.display.manufacturer == "PHL" else { return .skipped("not a Philips display, so nothing was sent") }
         guard let proxy = item.proxyID else { return .skipped("no single DDC service on this display's port") }
         let link: ReportLink
-        do { link = ReportLink(link: try transport.open(proxy: proxy)) }
-        catch { return .skipped("could not open the DDC service (\(error))") }
-        return .read(Readings(
-            capabilities: capabilities(on: link),
-            standard: standardCodes.map { StandardRead(code: $0.code, name: $0.name, value: link.reading($0.code)) },
-            philips: philipsCodes.enumerated().map { index, item in
-                let markers: [Feature] = [.brightness, .contrast, .volume]
-                return philips(item.code, name: item.name,
-                               markers: [markers[index % 3], markers[(index + 1) % 3]], on: link)
-            }
-        ))
+        do { link = ReportLink(link: try transport.open(proxy: proxy)) } catch {
+            return .skipped("could not open the DDC service (\(error))")
+        }
+        return .read(
+            Readings(
+                capabilities: capabilities(on: link),
+                standard: standardCodes.map { StandardRead(code: $0.code, name: $0.name, value: link.reading($0.code)) },
+                philips: philipsCodes.enumerated().map { index, item in
+                    let markers: [Feature] = [.brightness, .contrast, .volume]
+                    return philips(
+                        item.code, name: item.name,
+                        markers: [markers[index % 3], markers[(index + 1) % 3]], on: link)
+                }
+            ))
     }
 
     /// Philips replies don't echo the code. A Marker read just before each one turns a lagged reply
@@ -160,8 +163,9 @@ package struct DisplayReport: Sendable {
             var failure = MonitorError.invalidReply
             // Only this Get-type request is repeated; a reply for another offset shows as a mismatch.
             for _ in 1...3 where fragment == nil {
-                do { fragment = try DDC.capabilityFragment(link.reply(to: .capabilities(offset: offset)), offset: offset) }
-                catch { failure = error }
+                do { fragment = try DDC.capabilityFragment(link.reply(to: .capabilities(offset: offset)), offset: offset) } catch {
+                    failure = error
+                }
             }
             guard let fragment else { return .failure(failure) }
             if fragment.isEmpty { break }
@@ -193,17 +197,18 @@ extension DisplayReport {
     }
 }
 
-private extension DisplayReport.Entry {
-    func markdown(number: Int) -> [String] {
+extension DisplayReport.Entry {
+    fileprivate func markdown(number: Int) -> [String] {
         let id = display.manufacturer + String(format: "%04X", display.product)
         var lines = [
             "#### Display \(number): \(display.name.isEmpty ? "(no EDID name)" : display.name)",
             "",
             "- EDID: manufacturer \(display.manufacturer.isEmpty ? "?" : display.manufacturer), "
                 + String(format: "product 0x%04X (%@), vendor 0x%04X", display.product, id, display.vendor),
-            "- EvniaOSS: " + (display.isMonitorModel
-                ? "supported model"
-                : "not supported; it controls only the \(Display.monitorName) (PHL\(String(format: "%04X", Display.monitorProduct)))"),
+            "- EvniaOSS: "
+                + (display.isMonitorModel
+                    ? "supported model"
+                    : "not supported; it controls only the \(Display.monitorName) (PHL\(String(format: "%04X", Display.monitorProduct)))"),
         ]
         switch access {
         case .skipped(let reason):
@@ -216,8 +221,8 @@ private extension DisplayReport.Entry {
     }
 }
 
-private extension DisplayReport.Readings {
-    var markdown: [String] {
+extension DisplayReport.Readings {
+    fileprivate var markdown: [String] {
         var lines = [""]
         switch capabilities {
         case .success(let string):
@@ -244,8 +249,9 @@ private extension DisplayReport.Readings {
                 case .failure(let error): return "\(error)\(marker)"
                 }
             }
-            lines.append(String(format: "| E2A0%02X | ", read.code)
-                + "\(read.name) | \(passes.joined(separator: " | ")) | \(read.consistent ? "yes" : "no") |")
+            lines.append(
+                String(format: "| E2A0%02X | ", read.code)
+                    + "\(read.name) | \(passes.joined(separator: " | ")) | \(read.consistent ? "yes" : "no") |")
         }
         return lines
     }

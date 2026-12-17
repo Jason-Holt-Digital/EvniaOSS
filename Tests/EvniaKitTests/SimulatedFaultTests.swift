@@ -1,8 +1,10 @@
 import Testing
+
 @testable import EvniaKit
 
-private let staticModeReply: [UInt8] = SimulatedMonitor.reply(to: 0xE2A019, echo: 0xE2,
-                                                               setting: .init(current: 7, maximum: 5))
+private let staticModeReply: [UInt8] = SimulatedMonitor.reply(
+    to: 0xE2A019, echo: 0xE2,
+    setting: .init(current: 7, maximum: 5))
 
 @Test func waitsShorterThanTheMonitorsLatencyGetStaleReplies() async throws {
     let ready = SimulatedMonitor()

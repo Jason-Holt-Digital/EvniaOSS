@@ -38,7 +38,8 @@ package final class PanelModel {
 
     package var readyID: CGDirectDisplayID? {
         guard canStart(.level), notice(.level(.brightness)) != .couldNotConfirm, snapshot?.levels[.brightness] != nil,
-              snapshot?.availability(.brightness) == .editable else { return nil }
+            snapshot?.availability(.brightness) == .editable
+        else { return nil }
         return snapshot?.displayID
     }
 
@@ -111,7 +112,8 @@ package final class PanelModel {
 
     package func set(_ level: Level, to newValue: Int) {
         guard canStart(.level), snapshot?.availability(level) == .editable,
-              let old = value(level), old != newValue, (0...100).contains(newValue) else { return }
+            let old = value(level), old != newValue, (0...100).contains(newValue)
+        else { return }
         enqueue(level, edit: .absolute(newValue))
     }
 
@@ -187,8 +189,9 @@ package final class PanelModel {
 
     package func selectProfile(_ requested: Int, from previous: Int, revision: Int) {
         guard canSelectProfile, let baseline = snapshot, baseline.profile == previous, self.revision == revision,
-              previous != requested, Item.sdrProfiles[requested] != nil,
-              let ticket = start(.profile) else { return }
+            previous != requested, Item.sdrProfiles[requested] != nil,
+            let ticket = start(.profile)
+        else { return }
         profileWorker = Task {
             defer {
                 if gate.end(ticket) {
@@ -216,7 +219,8 @@ package final class PanelModel {
                     notices[.profile] = .notChanged
                     // A stale Baseline means the panel shows an old preset; read again so the next try can work.
                     if refusal == .staleBaseline, let fresh = try? await device.poll(), gate.isCurrent(ticket),
-                       fresh.target == baseline.target, fresh.displayID == baseline.displayID {
+                        fresh.target == baseline.target, fresh.displayID == baseline.displayID
+                    {
                         snapshot = fresh
                     }
                 case .unconfirmed:
@@ -316,7 +320,8 @@ package final class PanelModel {
                 case (.refused(let refusal), .some):
                     notices[.lighting] = .notChanged
                     if refusal == .staleBaseline, let fresh = try? await device.details(.lighting, on: snapshot).lighting,
-                       gate.isCurrent(ticket) {
+                        gate.isCurrent(ticket)
+                    {
                         lighting = fresh
                     }
                 case (.unconfirmed, .some):

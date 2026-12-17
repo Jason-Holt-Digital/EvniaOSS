@@ -1,16 +1,18 @@
-import os
 import Testing
+import os
+
 @testable import EvniaKit
 
-private extension SimulatedMonitor {
-    subscript(item: Item) -> Setting? {
+extension SimulatedMonitor {
+    fileprivate subscript(item: Item) -> Setting? {
         get { self[code: item.rawValue] }
         set { self[code: item.rawValue] = newValue }
     }
 }
 
 private func connected(_ setup: (SimulatedMonitor) -> Void = { _ in }) async throws
-    -> (SimulatedMonitor, Evnia, PanelSnapshot) {
+    -> (SimulatedMonitor, Evnia, PanelSnapshot)
+{
     let monitor = SimulatedMonitor()
     setup(monitor)
     let evnia = Evnia(simulating: monitor)
@@ -24,7 +26,13 @@ private func once(_ monitor: SimulatedMonitor, after frame: [UInt8], _ action: @
     let done = OSAllocatedUnfairLock(initialState: false)
     monitor.onStep = { step in
         guard case .write(let written, _) = step, written == frame else { return }
-        if done.withLock({ let first = !$0; $0 = true; return first }) { action() }
+        if done.withLock({
+            let first = !$0
+            $0 = true
+            return first
+        }) {
+            action()
+        }
     }
 }
 
@@ -38,9 +46,10 @@ private let mbrQuery: [UInt8] = [0x84, 1, 0xE2, 0xA0, 0x02, 0xFA]
 @Test func smartImageUsesOnlyKnownSDRChoices() async throws {
     let modes = [0, 1, 3, 4, 5, 6, 7, 8, 11, 14, 31]
     #expect(Item.sdrProfiles.keys.sorted() == modes)
-    #expect(modes.compactMap { Item.sdrProfiles[$0] } == [
-        "Standard", "FPS", "Movie", "Game 1", "Game 2", "Racing", "RTS", "Economy", "LowBlue", "EasyRead", "Smart Uniformity"
-    ])
+    #expect(
+        modes.compactMap { Item.sdrProfiles[$0] } == [
+            "Standard", "FPS", "Movie", "Game 1", "Game 2", "Racing", "RTS", "Economy", "LowBlue", "EasyRead", "Smart Uniformity",
+        ])
     for mode in modes {
         let previous: UInt16 = mode == 31 ? 0 : 31
         let (monitor, evnia, panel) = try await connected { $0[.profile]?.current = previous }
@@ -61,8 +70,10 @@ private let mbrQuery: [UInt8] = [0x84, 1, 0xE2, 0xA0, 0x02, 0xFA]
         await #expect(throws: ChangeFailure.refused(.notAllowed)) { try await evnia.selectProfile(1, on: panel) }
         #expect(monitor.sets.isEmpty)
     }
-    for stale in [SimulatedMonitor.Setting(current: 14, maximum: 31), .init(current: 31, maximum: 255),
-                  .init(current: 32, maximum: 31)] {
+    for stale in [
+        SimulatedMonitor.Setting(current: 14, maximum: 31), .init(current: 31, maximum: 255),
+        .init(current: 32, maximum: 31),
+    ] {
         let (monitor, evnia, panel) = try await connected()
         monitor[.profile] = stale
         await #expect(throws: ChangeFailure.refused(.staleBaseline)) { try await evnia.selectProfile(1, on: panel) }
@@ -82,15 +93,19 @@ private let mbrQuery: [UInt8] = [0x84, 1, 0xE2, 0xA0, 0x02, 0xFA]
     let panel = try await evnia.poll()
     #expect(panel.levelAvailability == [.brightness: .locked(.smartMBR), .contrast: .locked(.easyRead)])
     let guardWrites = monitor.transcript.filter { $0.hasPrefix("write") }.suffix(5)
-    #expect(Array(guardWrites) == ["write 84 01 E2 A0 02 FA", "write 84 01 E2 A0 03 FB", "write 82 01 DC 60",
-                                   "write 84 01 E2 A0 03 FB", "write 84 01 E2 A0 02 FA"])
+    #expect(
+        Array(guardWrites) == [
+            "write 84 01 E2 A0 02 FA", "write 84 01 E2 A0 03 FB", "write 82 01 DC 60",
+            "write 84 01 E2 A0 03 FB", "write 84 01 E2 A0 02 FA",
+        ])
 
     once(monitor, after: mbrQuery) { monitor[.mbr]?.current = 0 }
     await #expect(throws: MonitorError.invalidReply) { try await evnia.details(.gaming, on: panel) }
 
     let sample = { (item: Item, value: UInt16, max: UInt16) in
-        let reply = SimulatedMonitor.reply(to: item.rawValue, echo: item.extended ? 0xE2 : item.code,
-                                           setting: .init(current: value, maximum: max))
+        let reply = SimulatedMonitor.reply(
+            to: item.rawValue, echo: item.extended ? 0xE2 : item.code,
+            setting: .init(current: value, maximum: max))
         return Reading(current: value, maximum: max, reply: reply)
     }
     #expect(!Item.kvm.accepts(sample(.kvm, 3, 2)))
@@ -140,8 +155,9 @@ func settingChangesSendOneTypedFrameAndConfirm(_ index: Int) async throws {
     // A reply still pending from before the Set: extension Readbacks catch it as two reads that
     // disagree. A standard Readback reads again, and the next reply names the Setting and shows the new value.
     let (lagging, laggingEvnia, laggingPanel, laggingBaseline) = try await prepared()
-    let stale = SimulatedMonitor.reply(to: item.rawValue, echo: item.extended ? 0xE2 : item.code,
-                                       setting: .init(current: previous, maximum: max))
+    let stale = SimulatedMonitor.reply(
+        to: item.rawValue, echo: item.extended ? 0xE2 : item.code,
+        setting: .init(current: previous, maximum: max))
     once(lagging, after: frame) { lagging.leaveStrayReply(stale) }
     if item.extended {
         await #expect(throws: ChangeFailure.unconfirmed(.invalidReply)) {
@@ -176,8 +192,11 @@ private let responseQuery = "write " + hex(DDC.query(detail: .response))
     let result = try await evnia.apply(.response(3), baseline: baseline, on: panel)
     #expect(result.current == 3)
     #expect(monitor.sets.count == 1)
-    #expect(afterSet(monitor) == ["wait 100ms", "locate", responseQuery, "wait 60ms", "read",
-                                  "locate", responseQuery, "wait 150ms", "read", "locate"])
+    #expect(
+        afterSet(monitor) == [
+            "wait 100ms", "locate", responseQuery, "wait 60ms", "read",
+            "locate", responseQuery, "wait 150ms", "read", "locate",
+        ])
 }
 
 @Test func aStandardSettingThatNeverReportsItsNewValueIsUnconfirmedAfterThreeReads() async throws {

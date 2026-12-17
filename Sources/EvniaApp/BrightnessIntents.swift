@@ -10,8 +10,9 @@ struct EvniaBrightnessActions {
     static var registered: Self?
 
     static func register(model: PanelModel) {
-        registered = Self(get: { try await model.freshBrightness() },
-                          set: { try await model.setBrightnessAndConfirm($0) })
+        registered = Self(
+            get: { try await model.freshBrightness() },
+            set: { try await model.setBrightnessAndConfirm($0) })
     }
 
     static func run(setting percent: Int? = nil) async throws -> Int {
@@ -93,8 +94,9 @@ struct SetEvniaBrightness: AppIntent {
     }
     static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
 
-    @Parameter(title: "Brightness (%)", controlStyle: .field, inclusiveRange: (0, 100),
-               inputConnectionBehavior: .never)
+    @Parameter(
+        title: "Brightness (%)", controlStyle: .field, inclusiveRange: (0, 100),
+        inputConnectionBehavior: .never)
     var percent: Int
 
     static var parameterSummary: some ParameterSummary {

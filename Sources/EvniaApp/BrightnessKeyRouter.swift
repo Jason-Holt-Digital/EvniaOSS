@@ -69,8 +69,9 @@ final class BrightnessKeyRouter {
             return false
         }
         guard type.rawValue == NSEvent.EventType.systemDefined.rawValue,
-              let event = NSEvent(cgEvent: raw), event.type == .systemDefined,
-              event.subtype.rawValue == NX_SUBTYPE_AUX_CONTROL_BUTTONS else { return false }
+            let event = NSEvent(cgEvent: raw), event.type == .systemDefined,
+            event.subtype.rawValue == NX_SUBTYPE_AUX_CONTROL_BUTTONS
+        else { return false }
 
         let step: Int
         switch event.data1 >> 16 {
@@ -94,8 +95,9 @@ final class BrightnessKeyRouter {
             return false
         }
         guard let display = target(), display != kCGNullDirectDisplay,
-              flags == down || previous == display,
-              system.focusedDisplay() == display, status == .active else { return false }
+            flags == down || previous == display,
+            system.focusedDisplay() == display, status == .active
+        else { return false }
 
         // After a run-loop stall, macOS may already have handled this event.
         let now = DispatchTime.now().uptimeNanoseconds
@@ -114,23 +116,26 @@ private final class MediaTap {
     static func install(_ router: BrightnessKeyRouter) -> (@MainActor () -> Void)? {
         let context = MediaTap()
         context.router = router
-        guard let port = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: CGEventMask(NSEvent.EventTypeMask.systemDefined.rawValue),
-            callback: { _, type, event, pointer in
-                guard let pointer else { return .passUnretained(event) }
-                let context = Unmanaged<MediaTap>.fromOpaque(pointer).takeUnretainedValue()
-                let consumed = MainActor.assumeIsolated {
-                    context.router?.consume(type, event: event) ?? false
-                }
-                return consumed ? nil : .passUnretained(event)
-            },
-            userInfo: Unmanaged.passUnretained(context).toOpaque()
-        ) else { return nil }
+        guard
+            let port = CGEvent.tapCreate(
+                tap: .cgSessionEventTap,
+                place: .headInsertEventTap,
+                options: .defaultTap,
+                eventsOfInterest: CGEventMask(NSEvent.EventTypeMask.systemDefined.rawValue),
+                callback: { _, type, event, pointer in
+                    guard let pointer else { return .passUnretained(event) }
+                    let context = Unmanaged<MediaTap>.fromOpaque(pointer).takeUnretainedValue()
+                    let consumed = MainActor.assumeIsolated {
+                        context.router?.consume(type, event: event) ?? false
+                    }
+                    return consumed ? nil : .passUnretained(event)
+                },
+                userInfo: Unmanaged.passUnretained(context).toOpaque()
+            )
+        else { return nil }
         guard let source = CFMachPortCreateRunLoopSource(nil, port, 0),
-              CGEvent.tapIsEnabled(tap: port) else {
+            CGEvent.tapIsEnabled(tap: port)
+        else {
             CFMachPortInvalidate(port)
             return nil
         }

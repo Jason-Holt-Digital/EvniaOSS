@@ -1,5 +1,5 @@
-import SwiftUI
 import EvniaKit
+import SwiftUI
 
 extension DetailPage {
     var symbol: String {
@@ -57,8 +57,7 @@ struct ControlCenter: View {
                     }
                     if page != .firmware {
                         Button("Refresh", systemImage: "arrow.clockwise") {
-                            if page == .lighting && model.snapshot != nil { model.loadLighting(force: true) }
-                            else { model.refresh() }
+                            if page == .lighting && model.snapshot != nil { model.loadLighting(force: true) } else { model.refresh() }
                         }
                         .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
                         .controlSize(.large).keyboardShortcut("r", modifiers: .command)
@@ -73,8 +72,9 @@ struct ControlCenter: View {
                     if model.isRunning(.refresh) {
                         ProgressView("Checking display…").frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        ContentUnavailableView(model.problemTitle, systemImage: "display",
-                                               description: Text(model.problemDetail))
+                        ContentUnavailableView(
+                            model.problemTitle, systemImage: "display",
+                            description: Text(model.problemDetail))
                     }
                 } else if page == .lighting {
                     LightingView(model: model)
@@ -82,8 +82,10 @@ struct ControlCenter: View {
                     AboutDevice(model: model, simulated: simulated).id(model.revision)
                 } else {
                     DetailContent(model: model, page: page)
-                        .id(LoadKey(page: page, revision: model.revision,
-                                     audio: page == .audio ? model.audioRevision : 0))
+                        .id(
+                            LoadKey(
+                                page: page, revision: model.revision,
+                                audio: page == .audio ? model.audioRevision : 0))
                 }
             }
         }
@@ -161,8 +163,10 @@ private struct Firmware: View {
     }
 
     private func reading(_ item: Item) -> some View {
-        LabeledContent(item.title, value: data.flatMap { $0[item] == nil ? nil : $0.label(item) }
-                       ?? (data == nil ? "Reading…" : "Not reported"))
+        LabeledContent(
+            item.title,
+            value: data.flatMap { $0[item] == nil ? nil : $0.label(item) }
+                ?? (data == nil ? "Reading…" : "Not reported"))
     }
 }
 
@@ -177,8 +181,9 @@ private struct DetailContent: View {
     var body: some View {
         Group {
             if let error {
-                ContentUnavailableView(error.title, systemImage: "exclamationmark.triangle",
-                                       description: Text(error.detail))
+                ContentUnavailableView(
+                    error.title, systemImage: "exclamationmark.triangle",
+                    description: Text(error.detail))
             } else if let data {
                 Form {
                     switch page {
@@ -203,10 +208,11 @@ private struct DetailContent: View {
             }
         }
         .task {
-            do { data = try await model.details(page) }
-            catch {
-                self.error = ("Refresh needed",
-                              "The display didn’t return a consistent reading. Check the connection and try again.")
+            do { data = try await model.details(page) } catch {
+                self.error = (
+                    "Refresh needed",
+                    "The display didn’t return a consistent reading. Check the connection and try again."
+                )
             }
         }
     }
@@ -226,8 +232,10 @@ private struct DetailContent: View {
             } catch OperationFailure.disconnected {
                 // The model has disconnected; the window shows the disconnected Monitor.
             } catch {
-                self.error = ("Couldn’t confirm",
-                              "The display didn’t confirm the change. Refresh to see its current settings.")
+                self.error = (
+                    "Couldn’t confirm",
+                    "The display didn’t confirm the change. Refresh to see its current settings."
+                )
             }
         }
     }
@@ -241,27 +249,40 @@ private struct DetailContent: View {
                 Picker("Sharpness", selection: Binding(get: { raw }, set: { apply(.sharpness($0)) })) {
                     ForEach(0...10, id: \.self) { step in Text("\(step * 10)%").tag(step) }
                 }
-            } else { field(.sharpness, data) }
-        } header: { Text("Adjustments") }
+            } else {
+                field(.sharpness, data)
+            }
+        } header: {
+            Text("Adjustments")
+        }
         Section {
             if let raw = editable(.smartContrast, data) {
                 Toggle("Smart Contrast", isOn: Binding(get: { raw == 1 }, set: { apply(.smartContrast($0)) }))
                     .toggleStyle(.switch)
-            } else { field(.smartContrast, data) }
+            } else {
+                field(.smartContrast, data)
+            }
             if let raw = editable(.temperature, data) {
                 Picker("Color temperature", selection: Binding(get: { raw }, set: { apply(.temperature($0)) })) {
                     ForEach(DetailChange.temperatures, id: \.self) { Text(Item.temperatureName($0)).tag($0) }
                 }
-            } else { field(.temperature, data) }
+            } else {
+                field(.temperature, data)
+            }
             field(.gamma, data)
             if let raw = editable(.colorSpace, data) {
                 Picker("Color space", selection: Binding(get: { raw }, set: { apply(.sRGB($0 == 2)) })) {
                     Text("Standard").tag(0)
                     Text("sRGB").tag(2)
                 }
-            } else { field(.colorSpace, data) }
-        } header: { Text("Color") }
-          footer: { Text("EasyRead and LowBlue lock color settings. Smart Contrast needs MultiView, Smart Sniper and Smart MBR off.") }
+            } else {
+                field(.colorSpace, data)
+            }
+        } header: {
+            Text("Color")
+        } footer: {
+            Text("EasyRead and LowBlue lock color settings. Smart Contrast needs MultiView, Smart Sniper and Smart MBR off.")
+        }
     }
 
     @ViewBuilder private func level(_ level: Level, _ title: String) -> some View {
@@ -271,8 +292,10 @@ private struct DetailContent: View {
             } else if model.snapshot?.availability(level) == .editable, let value = model.value(level) {
                 if model.pending(level) { ProgressView().controlSize(.mini) }
                 if model.notChanged(.level(level)) { Text("Not changed").foregroundStyle(.secondary) }
-                Slider(value: Binding(get: { Double(value) }, set: { model.set(level, to: Int($0.rounded())) }),
-                       in: 0...100) { Text(title) }.labelsHidden().frame(width: 180)
+                Slider(
+                    value: Binding(get: { Double(value) }, set: { model.set(level, to: Int($0.rounded())) }),
+                    in: 0...100
+                ) { Text(title) }.labelsHidden().frame(width: 180)
                     .accessibilityValue("\(value) percent").disabled(!model.canStart(.level))
                 Text("\(value)%").foregroundStyle(.primary).monospacedDigit().frame(width: 44, alignment: .trailing)
             } else {
@@ -284,21 +307,32 @@ private struct DetailContent: View {
     @ViewBuilder private func audio(_ data: Readouts) -> some View {
         Section("Monitor speakers") {
             if let raw = editable(.mute, data) {
-                Toggle("Mute speakers", isOn: Binding(get: { raw == 1 }, set: {
-                    if $0 { apply(.mute(true)) } else { confirmSound = true }
-                }))
+                Toggle(
+                    "Mute speakers",
+                    isOn: Binding(
+                        get: { raw == 1 },
+                        set: {
+                            if $0 { apply(.mute(true)) } else { confirmSound = true }
+                        })
+                )
                 .toggleStyle(.switch)
-                .confirmationDialog("Unmute the monitor speakers?", isPresented: $confirmSound,
-                                    titleVisibility: .visible) {
+                .confirmationDialog(
+                    "Unmute the monitor speakers?", isPresented: $confirmSound,
+                    titleVisibility: .visible
+                ) {
                     Button("Unmute") { apply(.mute(false)) }
                     Button("Cancel", role: .cancel) {}
                 }
-            } else { field(.mute, data) }
+            } else {
+                field(.mute, data)
+            }
             level(.volume, "Volume")
         }
         Section {
             field(.audioSource, data, stored: data[.multiView] == 0)
-        } footer: { Text("Separate audio source selection requires MultiView.") }
+        } footer: {
+            Text("Separate audio source selection requires MultiView.")
+        }
     }
 
     @ViewBuilder private func gaming(_ data: Readouts) -> some View {
@@ -307,28 +341,39 @@ private struct DetailContent: View {
                 Picker("SmartResponse", selection: Binding(get: { current }, set: { apply(.response($0)) })) {
                     ForEach(0..<4, id: \.self) { step in Text(["Off", "Fast", "Faster", "Fastest"][step]).tag(step) }
                 }
-            } else { field(.response, data) }
+            } else {
+                field(.response, data)
+            }
             field(.adaptiveSync, data)
             field(.mbr, data, stored: data[.adaptiveSync] == 1)
             field(.mbrSync, data, stored: data[.adaptiveSync] == 0)
             field(.lowLag, data, stored: data[.sniper] != 0)
-        } header: { Text("Motion") }
-          footer: { Text("Smart MBR uses strobing and can lock brightness. MultiView disables gaming adjustments.") }
+        } header: {
+            Text("Motion")
+        } footer: {
+            Text("Smart MBR uses strobing and can lock brightness. MultiView disables gaming adjustments.")
+        }
         Section {
             if let raw = editable(.crosshair, data) {
                 Picker("Crosshair", selection: Binding(get: { raw }, set: { apply(.crosshair($0)) })) {
                     ForEach(0...2, id: \.self) { Text(["Off", "On", "Smart"][$0]).tag($0) }
                 }
-            } else { field(.crosshair, data) }
+            } else {
+                field(.crosshair, data)
+            }
             if let raw = editable(.shadows, data) {
                 Picker("ShadowBoost", selection: Binding(get: { raw }, set: { apply(.shadowBoost($0)) })) {
                     Text("Off").tag(0)
                     ForEach(1...3, id: \.self) { Text("Level \($0)").tag($0) }
                 }
-            } else { field(.shadows, data, stored: !data.isSDR) }
+            } else {
+                field(.shadows, data, stored: !data.isSDR)
+            }
             field(.sniper, data, stored: !data.isSDR)
             if data[.sniper] != 0 { field(.sniperLocation, data) }
-        } header: { Text("Overlays") }
+        } header: {
+            Text("Overlays")
+        }
     }
 
     @ViewBuilder private func readOnly(_ data: Readouts) -> some View {
@@ -344,8 +389,9 @@ private struct DetailContent: View {
             }
         case .sources:
             Section("Video") { rows([.input, .automatic], data) }
-            Section { rows([.usbMode, .kvm, .standby], data) }
-            footer: {
+            Section {
+                rows([.usbMode, .kvm, .standby], data)
+            } footer: {
                 Text("USB and KVM changes can move peripherals or interrupt the connection. Change them on the monitor.")
             }
         case .multi:
@@ -353,17 +399,25 @@ private struct DetailContent: View {
                 field(.multiView, data)
                 field(.input, data)
                 if let packed = data[.input], data[.multiView] != 0 {
-                    LabeledContent("Second source", value: [0x21: "HDMI 1", 0x22: "HDMI 2", 0x2F: "DisplayPort",
-                                                          0x35: "USB-C 1"][packed >> 8] ?? "Unavailable")
+                    LabeledContent(
+                        "Second source",
+                        value: [
+                            0x21: "HDMI 1", 0x22: "HDMI 2", 0x2F: "DisplayPort",
+                            0x35: "USB-C 1",
+                        ][packed >> 8] ?? "Unavailable")
                 }
                 if data[.multiView] == 0x100 { field(.pip, data) }
-            } footer: { Text("Use the monitor menu to change the layout or swap sources. Switching can interrupt video.") }
+            } footer: {
+                Text("Use the monitor menu to change the layout or swap sources. Switching can interrupt video.")
+            }
         case .screen:
             Section {
                 field(.scaling, data)
                 field(.pixelOrbiting, data, stored: data[.multiView] != 0)
                 field(.scan, data)
-            } footer: { Text("Use the monitor menu to change screen geometry. Scaling and overscan can crop the desktop.") }
+            } footer: {
+                Text("Use the monitor menu to change screen geometry. Scaling and overscan can crop the desktop.")
+            }
         case .menus:
             Section("Indicators") {
                 if let value = editable(.led, data) {
@@ -371,11 +425,15 @@ private struct DetailContent: View {
                         Text("Off").tag(0)
                         ForEach(1...4, id: \.self) { Text("Level \($0)").tag($0) }
                     }
-                } else { field(.led, data) }
+                } else {
+                    field(.led, data)
+                }
                 if let raw = editable(.resolutionNotice, data) {
                     Toggle("Resolution notice", isOn: Binding(get: { raw == 2 }, set: { apply(.resolutionNotice($0)) }))
                         .toggleStyle(.switch)
-                } else { field(.resolutionNotice, data) }
+                } else {
+                    field(.resolutionNotice, data)
+                }
             }
             Section {
                 if let raw = editable(.transparency, data) {
@@ -383,16 +441,24 @@ private struct DetailContent: View {
                         Text("Off").tag(0)
                         ForEach(1...4, id: \.self) { Text("Level \($0)").tag($0) }
                     }
-                } else { field(.transparency, data) }
+                } else {
+                    field(.transparency, data)
+                }
                 if let raw = editable(.timeout, data) {
                     Picker("Timeout", selection: Binding(get: { raw }, set: { apply(.timeout($0)) })) {
-                        ForEach(0...4, id: \.self) { Text(["5 seconds", "10 seconds", "20 seconds", "30 seconds", "60 seconds"][$0]).tag($0) }
+                        ForEach(0...4, id: \.self) {
+                            Text(["5 seconds", "10 seconds", "20 seconds", "30 seconds", "60 seconds"][$0]).tag($0)
+                        }
                     }
-                } else { field(.timeout, data) }
+                } else {
+                    field(.timeout, data)
+                }
                 rows([.language, .menuX, .menuY], data)
+            } header: {
+                Text("Monitor menu")
+            } footer: {
+                Text("Open the monitor menu with the joystick to see transparency and position.")
             }
-            header: { Text("Monitor menu") }
-            footer: { Text("Open the monitor menu with the joystick to see transparency and position.") }
         default: EmptyView()
         }
     }

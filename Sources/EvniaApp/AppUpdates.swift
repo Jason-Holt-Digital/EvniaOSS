@@ -7,8 +7,9 @@ final class AppUpdates {
     private let controller: SPUStandardUpdaterController
 
     init() {
-        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil,
-                                                  userDriverDelegate: focus)
+        controller = SPUStandardUpdaterController(
+            startingUpdater: true, updaterDelegate: nil,
+            userDriverDelegate: focus)
     }
 
     func check() {
@@ -24,21 +25,27 @@ private final class UpdateFocus: NSObject, SPUStandardUserDriverDelegate {
 
     var supportsGentleScheduledUpdateReminders: Bool { true }
 
-    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem,
-                                                   state: SPUUserUpdateState) {
+    func standardUserDriverWillHandleShowingUpdate(
+        _ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem,
+        state: SPUUserUpdateState
+    ) {
         guard handleShowingUpdate, !state.userInitiated else { return }
         // Sparkle shows the alert right after this call returns.
         DispatchQueue.main.async { [self] in
             let sparkle = Bundle(for: SPUStandardUpdaterController.self)
-            guard let alert = NSApp.windows.first(where: { window in
-                guard window.isVisible, let controller = window.windowController else { return false }
-                return Bundle(for: type(of: controller)) == sparkle
-            }) else { return }
+            guard
+                let alert = NSApp.windows.first(where: { window in
+                    guard window.isVisible, let controller = window.windowController else { return false }
+                    return Bundle(for: type(of: controller)) == sparkle
+                })
+            else { return }
             alert.level = .floating
             alert.orderFrontRegardless()
             stopLowering()
-            lowering = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification,
-                                                              object: alert, queue: .main) { [weak self, weak alert] _ in
+            lowering = NotificationCenter.default.addObserver(
+                forName: NSWindow.didBecomeKeyNotification,
+                object: alert, queue: .main
+            ) { [weak self, weak alert] _ in
                 MainActor.assumeIsolated {
                     alert?.level = .normal
                     self?.stopLowering()

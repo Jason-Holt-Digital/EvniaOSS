@@ -52,8 +52,10 @@ extension Item {
 
 extension Item {
     static func temperatureName(_ value: Int) -> String {
-        [2:"Native", 4:"5000 K", 5:"6500 K", 6:"7500 K", 7:"8200 K", 8:"9300 K",
-         10:"11500 K", 11:"User RGB"][value] ?? "Unavailable"
+        [
+            2: "Native", 4: "5000 K", 5: "6500 K", 6: "7500 K", 7: "8200 K", 8: "9300 K",
+            10: "11500 K", 11: "User RGB",
+        ][value] ?? "Unavailable"
     }
 }
 
@@ -82,20 +84,22 @@ extension Readouts {
         case .size, .horizontal, .vertical: return "\(value)"
         case .frameBrightness, .frameContrast, .menuX, .menuY: return "\(value)%"
         case .mute: return value == 1 ? "On" : "Off"
-        case .audioSource: return [1:"HDMI 1", 2:"HDMI 2", 3:"DisplayPort", 5:"USB-C 1"][value] ?? "Unavailable"
-        case .input: return [15:"DisplayPort", 17:"HDMI 1", 18:"HDMI 2", 21:"USB-C 1"][value & 255] ?? "Unavailable"
+        case .audioSource: return [1: "HDMI 1", 2: "HDMI 2", 3: "DisplayPort", 5: "USB-C 1"][value] ?? "Unavailable"
+        case .input: return [15: "DisplayPort", 17: "HDMI 1", 18: "HDMI 2", 21: "USB-C 1"][value & 255] ?? "Unavailable"
         case .usbMode: return choice(["High resolution · USB 2.0", "High data speed · USB 3.2"])
         case .kvm: return value == 0 ? "Auto" : "Manual · source unverified"
-        case .multiView: return [0:"Off", 0x100:"Picture in picture", 0x200:"Side by side"][value] ?? "Unavailable"
+        case .multiView: return [0: "Off", 0x100: "Picture in picture", 0x200: "Side by side"][value] ?? "Unavailable"
         case .pip: return String(format: "Stored layout · 0x%04X", value)
         case .scaling: return choice(["Aspect", "Full 16:9", "1:1 16:9", "Full square", "1:1 square", "24.5″", "27″"], offset: 41)
         case .pixelOrbiting: return value == 0 ? "On" : "Off"
         case .timeout: return choice(["5 seconds", "10 seconds", "20 seconds", "30 seconds", "60 seconds"])
         case .language:
-            let language = [1:"繁體中文", 2:"English", 3:"Français", 4:"Deutsch", 5:"Italiano", 6:"日本語",
-                            7:"한국어", 8:"Português", 9:"Русский", 10:"Español", 11:"Svenska", 12:"Türkçe",
-                            13:"简体中文", 14:"Português (Brasil)", 18:"Čeština", 20:"Nederlands",
-                            22:"Suomi", 23:"Ελληνικά", 26:"Magyar", 30:"Polski", 36:"Українська"]
+            let language = [
+                1: "繁體中文", 2: "English", 3: "Français", 4: "Deutsch", 5: "Italiano", 6: "日本語",
+                7: "한국어", 8: "Português", 9: "Русский", 10: "Español", 11: "Svenska", 12: "Türkçe",
+                13: "简体中文", 14: "Português (Brasil)", 18: "Čeština", 20: "Nederlands",
+                22: "Suomi", 23: "Ελληνικά", 26: "Magyar", 30: "Polski", 36: "Українська",
+            ]
             return language[value] ?? "Unavailable"
         default: return value == 0 ? "Off" : "On"
         }

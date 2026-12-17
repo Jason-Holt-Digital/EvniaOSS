@@ -1,4 +1,5 @@
 import Testing
+
 @testable import EvniaKit
 
 struct OperationGateTests {
@@ -6,12 +7,12 @@ struct OperationGateTests {
     // (refresh, level, profile, shortcut, lighting, setting). s starts alongside, x is refused,
     // p starts and replaces the running refresh.
     private static let table: [MonitorOperation: String] = [
-        .refresh:  "p x x x x x",
-        .level:    "p s x x s s",
-        .profile:  "x x x x x x",
+        .refresh: "p x x x x x",
+        .level: "p s x x s s",
+        .profile: "x x x x x x",
         .shortcut: "p x x x x x",
         .lighting: "x s x x x s",
-        .setting:  "x s x x s x",
+        .setting: "x s x x s x",
     ]
 
     @Test(arguments: MonitorOperation.allCases)
@@ -44,7 +45,7 @@ struct OperationGateTests {
 
     @Test(arguments: [
         (MonitorError.targetMissing, true), (.ambiguousTarget, true), (.connectionChanged, true),
-        (.serviceUnavailable, true), (.transport(-536870212), false), (.invalidReply, false),
+        (.serviceUnavailable, true), (.transport(-536_870_212), false), (.invalidReply, false),
         (.unsupported, false), (.unsafeBaseline, false), (.dimNotConfirmed, false),
         (.restoreUnconfirmed, false), (.outOfRange, false), (.updateNotConfirmed, false),
     ])

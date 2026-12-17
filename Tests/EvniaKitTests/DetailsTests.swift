@@ -1,10 +1,13 @@
 import Testing
+
 @testable import EvniaKit
 
 private func sample(_ item: Item, _ value: UInt16, _ max: UInt16) -> Reading {
-    let bytes: [UInt8] = [0x6E, 0x88, 2, 0, item.extended ? 0xE2 : item.code, 0,
-                          UInt8(max >> 8), UInt8(truncatingIfNeeded: max),
-                          UInt8(value >> 8), UInt8(truncatingIfNeeded: value)]
+    let bytes: [UInt8] = [
+        0x6E, 0x88, 2, 0, item.extended ? 0xE2 : item.code, 0,
+        UInt8(max >> 8), UInt8(truncatingIfNeeded: max),
+        UInt8(value >> 8), UInt8(truncatingIfNeeded: value),
+    ]
     return Reading(current: value, maximum: max, reply: bytes + [bytes.reduce(0x50, ^)])
 }
 
@@ -14,7 +17,7 @@ private func sample(_ item: Item, _ value: UInt16, _ max: UInt16) -> Reading {
         let frame = DDC.query(detail: item)
         #expect(frame[1] == 1)
         #expect(frame.reduce(0x6E ^ 0x51, ^) == 0)
-        #expect(![0x04,0x05,0x08,0x0B,0x0C,0xD6,0xA4,0xF6,0xE2A038,0xE2A042].contains(item.rawValue))
+        #expect(![0x04, 0x05, 0x08, 0x0B, 0x0C, 0xD6, 0xA4, 0xF6, 0xE2A038, 0xE2A042].contains(item.rawValue))
     }
     #expect(DDC.query(detail: .mbr) == [0x84, 1, 0xE2, 0xA0, 2, 0xFA])
     #expect(DDC.query(detail: .kvm) == [0x84, 1, 0xE2, 0xA0, 0x15, 0xED])
@@ -28,16 +31,19 @@ private func sample(_ item: Item, _ value: UInt16, _ max: UInt16) -> Reading {
             try DetailChange.mute(true).value(baseline: baseline, fresh: baseline)
         }
     }
-    let baseline = Readouts(values: [.mute: sample(.mute, 2, 2), .sharpness: sample(.sharpness, 5, 10),
-                                     .profile: sample(.profile, 32, 31), .response: sample(.response, 0, 3),
-                                     .multiView: sample(.multiView, 0x200, 0x200)], lighting: nil)
+    let baseline = Readouts(
+        values: [
+            .mute: sample(.mute, 2, 2), .sharpness: sample(.sharpness, 5, 10),
+            .profile: sample(.profile, 32, 31), .response: sample(.response, 0, 3),
+            .multiView: sample(.multiView, 0x200, 0x200),
+        ], lighting: nil)
     #expect(throws: Refusal.notAllowed) { try DetailChange.sharpness(4).value(baseline: baseline, fresh: baseline) }
     #expect(throws: Refusal.notAllowed) { try DetailChange.response(2).value(baseline: baseline, fresh: baseline) }
 }
 
 private let editableChanges: [DetailChange] = [
     .mute(true), .sharpness(6), .indicator(0), .resolutionNotice(true), .response(3), .transparency(2),
-    .timeout(4), .smartContrast(true), .sRGB(true), .temperature(4), .crosshair(1), .shadowBoost(3)
+    .timeout(4), .smartContrast(true), .sRGB(true), .temperature(4), .crosshair(1), .shadowBoost(3),
 ]
 
 /// Readings across every condition a setting guard depends on, with and without the settings themselves.
@@ -47,7 +53,7 @@ private let availabilityGrid: [Readouts] = {
         .colorSpace: sample(.colorSpace, 0, 1), .response: sample(.response, 0, 3), .crosshair: sample(.crosshair, 0, 2),
         .shadows: sample(.shadows, 0, 3), .mute: sample(.mute, 2, 2), .led: sample(.led, 2, 4),
         .resolutionNotice: sample(.resolutionNotice, 0, 2), .transparency: sample(.transparency, 0, 4),
-        .timeout: sample(.timeout, 2, 4)
+        .timeout: sample(.timeout, 2, 4),
     ]
     var grid: [Readouts] = []
     for profile: UInt16? in [nil, 0, 11, 14, 31, 32] {
@@ -101,7 +107,7 @@ private let availabilityGrid: [Readouts] = {
             .profile: sample(.profile, 31, 31), .multiView: sample(.multiView, 0, 0x200), .sniper: sample(.sniper, 0, 2),
             .mbr: sample(.mbr, 0, 20), .sharpness: sample(.sharpness, 5, 10), .smartContrast: sample(.smartContrast, 0, 255),
             .colorSpace: sample(.colorSpace, 0, 1), .temperature: sample(.temperature, 5, 13),
-            .response: sample(.response, 0, 3), .crosshair: sample(.crosshair, 0, 2), .shadows: sample(.shadows, 0, 3)
+            .response: sample(.response, 0, 3), .crosshair: sample(.crosshair, 0, 2), .shadows: sample(.shadows, 0, 3),
         ]
         all.merge(values) { $1 }
         return Readouts(values: all, lighting: nil)
@@ -122,7 +128,7 @@ private let availabilityGrid: [Readouts] = {
         (data([.temperature: sample(.temperature, 11, 13)]), .temperature, .unavailable),
         (Readouts(values: [.sharpness: sample(.sharpness, 5, 10)], lighting: nil), .sharpness, .unavailable),
         (data([:]), .mute, .unavailable),
-        (data([:]), .gamma, .unavailable)
+        (data([:]), .gamma, .unavailable),
     ]
     for (readouts, item, expected) in cases {
         #expect(readouts.availability(item) == expected, "\(item)")
@@ -147,7 +153,9 @@ private let availabilityGrid: [Readouts] = {
                 Issue.record("\(change) confirmed a write the simulated monitor never applied")
             } catch {
                 if availability == .editable {
-                    #expect(monitor.sets.count == 1 && error as? ChangeFailure == .unconfirmed(.updateNotConfirmed), "\(change) with \(data.values)")
+                    #expect(
+                        monitor.sets.count == 1 && error as? ChangeFailure == .unconfirmed(.updateNotConfirmed),
+                        "\(change) with \(data.values)")
                 } else {
                     #expect(monitor.sets.isEmpty, "\(change) wrote while \(availability)")
                     if case .locked = availability, change.guards.allSatisfy({ data[$0] != nil }) {
@@ -180,9 +188,12 @@ private let availabilityGrid: [Readouts] = {
 }
 
 @Test func refusesWhenTheBaselineWasLocked() {
-    let fresh = Readouts(values: [.profile: sample(.profile, 31, 31), .multiView: sample(.multiView, 0, 0x200),
-                                  .sniper: sample(.sniper, 0, 2), .mbr: sample(.mbr, 0, 20),
-                                  .smartContrast: sample(.smartContrast, 0, 255)], lighting: nil)
+    let fresh = Readouts(
+        values: [
+            .profile: sample(.profile, 31, 31), .multiView: sample(.multiView, 0, 0x200),
+            .sniper: sample(.sniper, 0, 2), .mbr: sample(.mbr, 0, 20),
+            .smartContrast: sample(.smartContrast, 0, 255),
+        ], lighting: nil)
     var values = fresh.values
     values[.sniper] = sample(.sniper, 1, 2)
     let baseline = Readouts(values: values, lighting: nil)
@@ -207,7 +218,7 @@ private let availabilityGrid: [Readouts] = {
         (readouts(profile: 31, mbr: 5, sync: 0), [.brightness: .locked(.smartMBR)]),
         (readouts(profile: 31, mbr: nil, sync: 0), [.brightness: .unavailable]),
         (readouts(profile: 31, mbr: 0, sync: nil), [.brightness: .unavailable]),
-        (readouts(profile: nil, mbr: 0, sync: 0), [.brightness: .unavailable, .contrast: .unavailable])
+        (readouts(profile: nil, mbr: 0, sync: 0), [.brightness: .unavailable, .contrast: .unavailable]),
     ]
     for (data, expected) in cases {
         #expect(data.levelAvailability == expected, "\(data.values)")

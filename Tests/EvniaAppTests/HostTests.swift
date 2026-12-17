@@ -1,7 +1,8 @@
 import AppKit
-@testable import EvniaKit
 import Testing
+
 @testable import EvniaApp
+@testable import EvniaKit
 
 private actor Monitor: PanelDevice {
     nonisolated let supportsLightingEdits = true
@@ -37,8 +38,10 @@ private actor Monitor: PanelDevice {
         return try await simulated.details(page, on: simulated.poll())
     }
 
-    func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot,
-                 on snapshot: PanelSnapshot) async throws -> AmbiglowSnapshot {
+    func setRear(
+        _ change: LightingChange, baseline: AmbiglowSnapshot,
+        on snapshot: PanelSnapshot
+    ) async throws -> AmbiglowSnapshot {
         changes += 1
         if let fail { throw fail }
         return try await simulated.setRear(change, baseline: baseline, on: simulated.poll())
@@ -252,7 +255,9 @@ struct HostTests {
         let baseline = try await model.details(.audio)
         let stale = model.revision
         model.refresh()
-        await #expect(throws: OperationFailure.refused(nil)) { try await model.change(.mute(true), baseline: baseline, revision: stale) }
+        await #expect(throws: OperationFailure.refused(nil)) {
+            try await model.change(.mute(true), baseline: baseline, revision: stale)
+        }
         try await settle(model)
         let revision = model.revision
         let saving = Task { try await model.change(.mute(true), baseline: baseline, revision: revision) }
@@ -372,9 +377,11 @@ struct HostTests {
     @Test func keyEventsReachOnlyReadyHardware() async throws {
         let device = Monitor()
         let model = PanelModel(device: device)
-        let keys = KeySettings(model: model, defaults: nil, system: .init(
-            trusted: { true }, focusedDisplay: { 27 }, install: { _ in {} }
-        ))
+        let keys = KeySettings(
+            model: model, defaults: nil,
+            system: .init(
+                trusted: { true }, focusedDisplay: { 27 }, install: { _ in {} }
+            ))
         #expect(!keys.enabled)
         #expect(keys.router.status == .off)
         keys.enabled = true
@@ -398,9 +405,14 @@ struct HostTests {
     }
 
     @Test func deniedPermissionDoesNotInstall() {
-        let keys = KeySettings(model: PanelModel(device: Monitor()), defaults: nil,
-                               system: .init(trusted: { false }, focusedDisplay: { nil },
-                                   install: { _ in Issue.record("Unexpected tap"); return nil }))
+        let keys = KeySettings(
+            model: PanelModel(device: Monitor()), defaults: nil,
+            system: .init(
+                trusted: { false }, focusedDisplay: { nil },
+                install: { _ in
+                    Issue.record("Unexpected tap")
+                    return nil
+                }))
         keys.enabled = true
         #expect(keys.status == .needsAccessibility)
     }

@@ -1,4 +1,5 @@
 import Testing
+
 @testable import EvniaKit
 
 // Captured from the pre-seam AppleDisplay with its IOKit calls swapped for a recorder, so these pin
