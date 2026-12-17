@@ -127,7 +127,7 @@ The **Ambiglow** colour the **Monitor** keeps for the **Effects** that use one. 
 _Avoid_: colour, hue
 
 **Speed**:
-How fast an animated **Effect** moves: Low, Normal or High.
+How fast an animated **Effect** moves: Low, Normal or High. The **Monitor** keeps one **Speed** for **Ambiglow**, shared by every **Effect** that uses it.
 
 **Ambiglow snapshot**:
 One consistent read of the **Effect** together with the **Rear brightness**, **Stored color** and **Speed** that **Effect** uses.
