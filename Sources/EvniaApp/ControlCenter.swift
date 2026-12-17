@@ -220,25 +220,24 @@ private struct DetailContent: View {
             SmartImageMenu(model: model, current: data[.profile], compact: false)
             level(.brightness, "Brightness")
             level(.contrast, "Contrast")
-            if let raw = data[.sharpness], data.isSDR {
+            if let raw = editable(.sharpness, data) {
                 Picker("Sharpness", selection: Binding(get: { raw }, set: { apply(.sharpness($0)) })) {
                     ForEach(0...10, id: \.self) { step in Text("\(step * 10)%").tag(step) }
                 }
             } else { field(.sharpness, data) }
         } header: { Text("Adjustments") }
-        let colorEditable = data.isSDR && data[.profile] != 11 && data[.profile] != 14
         Section {
-            if let raw = data[.smartContrast], data.isSDR, data[.multiView] == 0, data[.sniper] == 0, data[.mbr] == 0 {
+            if let raw = editable(.smartContrast, data) {
                 Toggle("Smart Contrast", isOn: Binding(get: { raw == 1 }, set: { apply(.smartContrast($0)) }))
                     .toggleStyle(.switch)
             } else { field(.smartContrast, data) }
-            if let raw = data[.temperature], colorEditable, DetailChange.temperatures.contains(raw) {
+            if let raw = editable(.temperature, data) {
                 Picker("Color temperature", selection: Binding(get: { raw }, set: { apply(.temperature($0)) })) {
                     ForEach(DetailChange.temperatures, id: \.self) { Text(Item.temperatureName($0)).tag($0) }
                 }
             } else { field(.temperature, data) }
             field(.gamma, data)
-            if let raw = data[.colorSpace], colorEditable {
+            if let raw = editable(.colorSpace, data) {
                 Picker("Color space", selection: Binding(get: { raw }, set: { apply(.sRGB($0 == 2)) })) {
                     Text("Standard").tag(0)
                     Text("sRGB").tag(2)
@@ -266,7 +265,7 @@ private struct DetailContent: View {
 
     @ViewBuilder private func audio(_ data: Readouts) -> some View {
         Section("Monitor speakers") {
-            if let raw = data[.mute] {
+            if let raw = editable(.mute, data) {
                 Toggle("Mute speakers", isOn: Binding(get: { raw == 1 }, set: {
                     if $0 { apply(.mute(true)) } else { confirmSound = true }
                 }))
@@ -286,7 +285,7 @@ private struct DetailContent: View {
 
     @ViewBuilder private func gaming(_ data: Readouts) -> some View {
         Section {
-            if let current = data[.response], data[.multiView] == 0 {
+            if let current = editable(.response, data) {
                 Picker("SmartResponse", selection: Binding(get: { current }, set: { apply(.response($0)) })) {
                     ForEach(0..<4, id: \.self) { step in Text(["Off", "Fast", "Faster", "Fastest"][step]).tag(step) }
                 }
@@ -298,12 +297,12 @@ private struct DetailContent: View {
         } header: { Text("Motion") }
           footer: { Text("Smart MBR uses strobing and can lock brightness. MultiView disables gaming adjustments.") }
         Section {
-            if let raw = data[.crosshair], data[.multiView] == 0 {
+            if let raw = editable(.crosshair, data) {
                 Picker("Crosshair", selection: Binding(get: { raw }, set: { apply(.crosshair($0)) })) {
                     ForEach(0...2, id: \.self) { Text(["Off", "On", "Smart"][$0]).tag($0) }
                 }
             } else { field(.crosshair, data) }
-            if let raw = data[.shadows], data.isSDR {
+            if let raw = editable(.shadows, data) {
                 Picker("ShadowBoost", selection: Binding(get: { raw }, set: { apply(.shadowBoost($0)) })) {
                     Text("Off").tag(0)
                     ForEach(1...3, id: \.self) { Text("Level \($0)").tag($0) }
@@ -349,25 +348,25 @@ private struct DetailContent: View {
             } footer: { Text("Use the monitor menu to change screen geometry. Scaling and overscan can crop the desktop.") }
         case .menus:
             Section("Indicators") {
-                if let value = data[.led] {
+                if let value = editable(.led, data) {
                     Picker("Indicator light", selection: Binding(get: { value }, set: { apply(.indicator($0)) })) {
                         Text("Off").tag(0)
                         ForEach(1...4, id: \.self) { Text("Level \($0)").tag($0) }
                     }
                 } else { field(.led, data) }
-                if let raw = data[.resolutionNotice] {
+                if let raw = editable(.resolutionNotice, data) {
                     Toggle("Resolution notice", isOn: Binding(get: { raw == 2 }, set: { apply(.resolutionNotice($0)) }))
                         .toggleStyle(.switch)
                 } else { field(.resolutionNotice, data) }
             }
             Section {
-                if let raw = data[.transparency] {
+                if let raw = editable(.transparency, data) {
                     Picker("Transparency", selection: Binding(get: { raw }, set: { apply(.transparency($0)) })) {
                         Text("Off").tag(0)
                         ForEach(1...4, id: \.self) { Text("Level \($0)").tag($0) }
                     }
                 } else { field(.transparency, data) }
-                if let raw = data[.timeout] {
+                if let raw = editable(.timeout, data) {
                     Picker("Timeout", selection: Binding(get: { raw }, set: { apply(.timeout($0)) })) {
                         ForEach(0...4, id: \.self) { Text(["5 seconds", "10 seconds", "20 seconds", "30 seconds", "60 seconds"][$0]).tag($0) }
                     }
@@ -378,6 +377,10 @@ private struct DetailContent: View {
             footer: { Text("Open the monitor menu with the joystick to see transparency and position.") }
         default: EmptyView()
         }
+    }
+
+    private func editable(_ item: Item, _ data: Readouts) -> Int? {
+        data.availability(item) == .editable ? data[item] : nil
     }
 
     private func rows(_ items: [Item], _ data: Readouts) -> some View {
