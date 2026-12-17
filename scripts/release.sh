@@ -41,6 +41,7 @@ dist="dist/$version"
 rm -rf "$dist"
 mkdir -p "$dist"
 
+swift test --jobs 3
 app="$(sh build-app.sh release | tail -n 1)"
 ditto "$app" "$dist/Evnia.app"
 app="$dist/Evnia.app"
