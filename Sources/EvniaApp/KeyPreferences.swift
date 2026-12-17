@@ -81,11 +81,11 @@ struct KeyPreferences: View {
                 switch settings.status {
                 case .off:
                     Label("Accessibility required", systemImage: "hand.raised")
-                    Text("Evnia needs access to find the focused window and handle brightness keys. It doesn’t record keystrokes.")
+                    Text("EvniaOSS needs access to find the focused window and handle brightness keys. It doesn’t record keystrokes.")
                         .foregroundStyle(.secondary)
                 case .needsAccessibility:
-                    Label("Allow Evnia in Accessibility", systemImage: "hand.raised")
-                    Text("In System Settings, open Privacy & Security → Accessibility. Allow Evnia, then retry.")
+                    Label("Allow EvniaOSS in Accessibility", systemImage: "hand.raised")
+                    Text("In System Settings, open Privacy & Security → Accessibility. Allow EvniaOSS, then retry.")
                         .foregroundStyle(.secondary)
                     HStack {
                         Button("Open Accessibility") {

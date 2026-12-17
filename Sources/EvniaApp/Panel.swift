@@ -48,7 +48,7 @@ struct Panel: View {
                         .keyboardShortcut(",", modifiers: .command)
                         .labelStyle(.iconOnly).help("Settings (⌘,)")
                     Divider().frame(height: 13).padding(.horizontal, 4)
-                    Button("Quit Evnia") { NSApplication.shared.terminate(nil) }
+                    Button("Quit EvniaOSS") { NSApplication.shared.terminate(nil) }
                         .keyboardShortcut("q", modifiers: .command)
                 }
                 .buttonStyle(.borderless)

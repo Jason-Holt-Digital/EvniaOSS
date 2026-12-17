@@ -54,7 +54,7 @@ do {
         exit(2)
     }
 } catch MonitorError.restoreUnconfirmed {
-    print("URGENT: restoration unconfirmed. Check the Evnia menu and restore brightness to 100.")
+    print("URGENT: restoration unconfirmed. Check the EvniaOSS menu and restore brightness to 100.")
     exit(3)
 } catch {
     print("Evnia: \(error)")

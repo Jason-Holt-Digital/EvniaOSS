@@ -24,8 +24,8 @@ final class MenuApp: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard let button = item.button else { return }
         button.image = statusIcon()
-        button.setAccessibilityLabel("Evnia display controls")
-        button.toolTip = "Evnia display controls"
+        button.setAccessibilityLabel("EvniaOSS display controls")
+        button.toolTip = "EvniaOSS display controls"
         button.target = self
         button.action = #selector(toggle)
         popover.behavior = .transient
@@ -59,7 +59,7 @@ final class MenuApp: NSObject, NSApplicationDelegate {
         keys = settings
         let menu = NSMenu()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Quit Evnia", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit EvniaOSS", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let applicationItem = NSMenuItem()
         applicationItem.submenu = appMenu
         menu.addItem(applicationItem)
@@ -122,7 +122,7 @@ final class MenuApp: NSObject, NSApplicationDelegate {
             let root = ControlCenter(model: model, simulated: simulated)
             let window = NSWindow(contentViewController: NSHostingController(rootView: root))
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-            window.title = "Evnia"
+            window.title = "EvniaOSS"
             window.setContentSize(NSSize(width: 810, height: 565))
             window.center()
             window.isReleasedWhenClosed = false
@@ -191,7 +191,7 @@ private struct PausedPanel: View {
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
-                Button("Quit Evnia") { NSApplication.shared.terminate(nil) }
+                Button("Quit EvniaOSS") { NSApplication.shared.terminate(nil) }
                     .buttonStyle(.glass).keyboardShortcut("q", modifiers: .command)
             }
         }.padding(20).frame(width: 320)
