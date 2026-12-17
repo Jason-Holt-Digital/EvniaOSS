@@ -4,10 +4,15 @@ import Synchronization
 /// An in-memory Philips Evnia 34M2C5601QA at the DDC seam. It answers frames from its settings
 /// the way the monitor does, records every wire step in order, and can misbehave on request.
 /// Settle waits advance a virtual clock instead of sleeping.
-final class SimulatedMonitor: DDCTransport {
-    struct Setting {
-        var current: UInt16
-        var maximum: UInt16
+package final class SimulatedMonitor: DDCTransport {
+    package struct Setting {
+        package var current: UInt16
+        package var maximum: UInt16
+
+        package init(current: UInt16, maximum: UInt16) {
+            self.current = current
+            self.maximum = maximum
+        }
     }
 
     enum Step {
@@ -45,12 +50,12 @@ final class SimulatedMonitor: DDCTransport {
 
     private let state: Mutex<State>
 
-    init(settings: [UInt32: Setting] = SimulatedMonitor.defaults) {
+    package init(settings: [UInt32: Setting] = SimulatedMonitor.defaults) {
         state = Mutex(State(settings: settings))
     }
 
     /// Philips extension settings are keyed as 0xE2A0xx, standard VCP codes as themselves.
-    subscript(code code: UInt32) -> Setting? {
+    package subscript(code code: UInt32) -> Setting? {
         get { state.withLock { $0.settings[code] } }
         set { state.withLock { $0.settings[code] = newValue } }
     }
@@ -208,7 +213,7 @@ final class SimulatedMonitor: DDCTransport {
         return bytes + [bytes.reduce(0x50, ^)]
     }
 
-    static let defaults: [UInt32: Setting] = {
+    package static let defaults: [UInt32: Setting] = {
         let values: [UInt32: (UInt16, UInt16)] = [
             0x10: (100, 100), 0x12: (50, 100), 0x62: (50, 100), 0x60: (0x2215, 0x2F12),
             0xDC: (31, 31), 0x87: (5, 10), 0xF0: (0, 255), 0x14: (5, 13), 0x72: (120, 255),

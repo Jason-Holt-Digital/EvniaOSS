@@ -1,5 +1,5 @@
 import AppKit
-import EvniaKit
+@testable import EvniaKit
 import Testing
 @testable import EvniaApp
 
@@ -24,21 +24,41 @@ private actor Monitor: PanelDevice {
     var locked = false
     func lock() { locked = true }
     #if DEBUG
-    var demo = DemoReadouts()
+    let simulated = Evnia(simulating: SimulatedMonitor())
     var reads = 0
     var changes = 0
+    // Each Effect keeps its own parameters, so switching back restores what it showed before.
+    var lighting = AmbiglowSnapshot(mode: .starryNight, color: .blue, brightness: .brightest, speed: .low)
+    var savedLighting: [AmbiglowMode: AmbiglowSnapshot] = [
+        .colorShift: AmbiglowSnapshot(mode: .colorShift, color: .rainbow, brightness: .brighter, speed: .high)
+    ]
     func details(_ page: DetailPage, on snapshot: PanelSnapshot) async throws -> Readouts {
         reads += 1
-        return try demo.read(page)
+        if page == .lighting { return Readouts(values: [:], lighting: lighting) }
+        return try await simulated.details(page, on: simulated.poll())
     }
 
     func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot,
                  on snapshot: PanelSnapshot) async throws -> AmbiglowSnapshot {
         changes += 1
         if let fail { throw fail }
-        return try demo.apply(change, baseline: baseline)
+        guard lighting == baseline, change.allowed(on: lighting) else { throw ChangeFailure.refused(.staleBaseline) }
+        switch change {
+        case .effect(let mode):
+            savedLighting[lighting.mode] = lighting
+            lighting = savedLighting[mode] ?? AmbiglowSnapshot(
+                mode: mode, color: AmbiglowItem.color.isAvailable(in: mode) ? .blue : nil,
+                brightness: AmbiglowItem.brightness.isAvailable(in: mode) ? .brightest : nil,
+                speed: AmbiglowItem.speed.isAvailable(in: mode) ? .low : nil)
+        case .color(let value):
+            lighting = AmbiglowSnapshot(mode: lighting.mode, color: value, brightness: lighting.brightness, speed: lighting.speed)
+        case .speed(let value):
+            lighting = AmbiglowSnapshot(mode: lighting.mode, color: lighting.color, brightness: lighting.brightness, speed: value)
+        case .brightness(let value):
+            lighting = AmbiglowSnapshot(mode: lighting.mode, color: lighting.color, brightness: value, speed: lighting.speed)
+        }
+        return lighting
     }
-
     var applied: [Item] = []
     func apply(_ change: DetailChange, baseline: Readouts, on snapshot: PanelSnapshot) async throws -> Reading {
         applied.append(change.item)
