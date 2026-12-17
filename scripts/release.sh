@@ -85,6 +85,7 @@ xcrun stapler validate "$dmg"
 notes="$dist/notes.md"
 {
     printf '%s %s, an unofficial menu bar app for Philips Evnia monitors. Apple silicon, macOS 26 or newer.\n\n' "$name" "$version"
+    if [ -f "docs/release-notes/$version.md" ]; then cat "docs/release-notes/$version.md"; printf '\n'; fi
     printf 'Signed with Developer ID and notarized by Apple.\n\n'
     printf 'SHA-256: `%s`\n' "$(cut -d ' ' -f 1 "$dist/SHA256SUMS.txt")"
 } > "$notes"
