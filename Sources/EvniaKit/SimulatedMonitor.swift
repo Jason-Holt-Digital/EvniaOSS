@@ -1,8 +1,9 @@
 #if DEBUG
 import Synchronization
 
-/// An in-memory Philips Evnia 34M2C5601QA at the DDC seam. It answers frames from the settings it stores
-/// the way the monitor does, skips settle waits, and records every wire step in order.
+/// An in-memory Philips Evnia 34M2C5601QA at the DDC seam. It answers frames from its settings
+/// the way the monitor does, records every wire step in order, and can misbehave on request.
+/// Settle waits advance a virtual clock instead of sleeping.
 final class SimulatedMonitor: DDCTransport {
     struct Setting {
         var current: UInt16
@@ -15,10 +16,26 @@ final class SimulatedMonitor: DDCTransport {
         case read(settle: Duration)
     }
 
+    /// Whether a Set write that reports a transport error still changed the monitor.
+    enum FailedSet { case reached, lost }
+
+    private struct Pending {
+        let bytes: [UInt8]
+        let ready: Duration
+    }
+
     private struct State {
         var settings: [UInt32: Setting]
-        var replies: [[UInt8]] = []
+        var target = SimulatedMonitor.target
+        var replies: [Pending] = []
+        var lastReply: [UInt8]?
+        var clock: Duration = .zero
+        var latency: Duration = .zero
         var steps: [Step] = []
+        var corruptReply = false
+        var failedSets: [FailedSet] = []
+        var ignoresSets = false
+        var onStep: (@Sendable (Step) -> Void)?
     }
 
     static let target = Target(
@@ -38,7 +55,54 @@ final class SimulatedMonitor: DDCTransport {
         set { state.withLock { $0.settings[code] = newValue } }
     }
 
+    /// What `locate()` finds from now on. Another value stands for a different monitor on this Mac.
+    var currentTarget: Target {
+        get { state.withLock { $0.target } }
+        set { state.withLock { $0.target = newValue } }
+    }
+
+    /// How long the monitor takes to prepare a reply. A read that comes sooner, measured in settle
+    /// waits since the request, gets the previous reply again and leaves the new one pending.
+    var latency: Duration {
+        get { state.withLock { $0.latency } }
+        set { state.withLock { $0.latency = newValue } }
+    }
+
+    /// Set frames are acknowledged and change nothing.
+    var ignoresSets: Bool {
+        get { state.withLock { $0.ignoresSets } }
+        set { state.withLock { $0.ignoresSets = newValue } }
+    }
+
+    /// Called after each wire step, outside the monitor's lock, so a test can act at an exact point.
+    var onStep: (@Sendable (Step) -> Void)? {
+        get { state.withLock { $0.onStep } }
+        set { state.withLock { $0.onStep = newValue } }
+    }
+
+    /// Queues a reply nobody asked for, such as one left over from another program's read.
+    /// Every later read gets the reply meant for the request before it.
+    func leaveStrayReply(_ bytes: [UInt8]) {
+        state.withLock { $0.replies.append(Pending(bytes: bytes, ready: .zero)) }
+    }
+
+    /// Flips a value bit in the next reply without fixing its checksum.
+    func corruptNextReply() { state.withLock { $0.corruptReply = true } }
+
+    /// The next Set writes report a transport error, and either reach the monitor or are lost.
+    func failNextSets(_ outcome: FailedSet, count: Int = 1) {
+        state.withLock { $0.failedSets += Array(repeating: outcome, count: count) }
+    }
+
     var steps: [Step] { state.withLock { $0.steps } }
+
+    /// Set frames in the order they were written, whether or not they were applied.
+    var sets: [[UInt8]] {
+        steps.compactMap {
+            guard case .write(let frame, _) = $0, Self.isSet(frame) else { return nil }
+            return frame
+        }
+    }
 
     func forgetSteps() { state.withLock { $0.steps.removeAll() } }
 
@@ -59,13 +123,21 @@ final class SimulatedMonitor: DDCTransport {
         settle > .zero ? ["wait \(Int((settle / .milliseconds(1)).rounded()))ms"] : []
     }
 
+    private func record<T>(_ step: Step, _ body: (inout State) -> T) -> T {
+        let (result, hook) = state.withLock { state in
+            state.steps.append(step)
+            return (body(&state), state.onStep)
+        }
+        hook?(step)
+        return result
+    }
+
     func locate() throws -> Target {
-        state.withLock { $0.steps.append(.locate) }
-        return Self.target
+        record(.locate) { $0.target }
     }
 
     func open(_ target: Target) throws -> any DDCLink {
-        state.withLock { $0.steps.append(.open) }
+        record(.open) { _ in }
         return Link(monitor: self)
     }
 
@@ -73,19 +145,40 @@ final class SimulatedMonitor: DDCTransport {
         let monitor: SimulatedMonitor
 
         func write(_ frame: [UInt8], settle: Duration) throws(MonitorError) {
-            monitor.state.withLock {
-                $0.steps.append(.write(frame, settle: settle))
-                SimulatedMonitor.receive(frame, state: &$0)
-            }
+            try monitor.record(.write(frame, settle: settle)) { state -> Result<Void, MonitorError> in
+                let isSet = SimulatedMonitor.isSet(frame)
+                let failure = isSet && !state.failedSets.isEmpty ? state.failedSets.removeFirst() : nil
+                if failure != .lost && !(isSet && state.ignoresSets) {
+                    SimulatedMonitor.receive(frame, state: &state)
+                }
+                state.clock += settle
+                return failure == nil ? .success(()) : .failure(.transport(-1))
+            }.get()
         }
 
         func read(settle: Duration) throws(MonitorError) -> [UInt8] {
-            try monitor.state.withLock { (state) throws(MonitorError) -> [UInt8] in
-                state.steps.append(.read(settle: settle))
-                guard !state.replies.isEmpty else { throw .transport(-1) }
-                return state.replies.removeFirst()
-            }
+            try monitor.record(.read(settle: settle)) { state -> Result<[UInt8], MonitorError> in
+                defer { state.clock += settle }
+                var reply: [UInt8]
+                if let next = state.replies.first, next.ready <= state.clock {
+                    reply = state.replies.removeFirst().bytes
+                    state.lastReply = reply
+                } else if let last = state.lastReply {
+                    reply = last
+                } else {
+                    return .failure(.transport(-1))
+                }
+                if state.corruptReply {
+                    state.corruptReply = false
+                    reply[9] ^= 0x01
+                }
+                return .success(reply)
+            }.get()
         }
+    }
+
+    private static func isSet(_ frame: [UInt8]) -> Bool {
+        frame.count > 1 && frame[1] == 0x03
     }
 
     // Frames arrive without the 0x6E address byte; the checksum still covers it and the 0x51 host byte.
@@ -98,7 +191,8 @@ final class SimulatedMonitor: DDCTransport {
         let value = isExtension ? Array(payload.dropFirst(4)) : Array(payload.dropFirst(2))
         switch (payload[0], value.count) {
         case (0x01, 0):
-            state.replies.append(reply(to: code, echo: isExtension ? 0xE2 : payload[1], setting: state.settings[code]))
+            let bytes = reply(to: code, echo: isExtension ? 0xE2 : payload[1], setting: state.settings[code])
+            state.replies.append(Pending(bytes: bytes, ready: state.clock + state.latency))
         case (0x03, 2):
             state.settings[code]?.current = UInt16(value[0]) << 8 | UInt16(value[1])
         default:
@@ -106,7 +200,7 @@ final class SimulatedMonitor: DDCTransport {
         }
     }
 
-    private static func reply(to code: UInt32, echo: UInt8, setting: Setting?) -> [UInt8] {
+    static func reply(to code: UInt32, echo: UInt8, setting: Setting?) -> [UInt8] {
         let result: UInt8 = setting == nil ? 1 : 0
         let maximum = setting?.maximum ?? 0, current = setting?.current ?? 0
         let bytes: [UInt8] = [0x6E, 0x88, 0x02, result, echo, 0,

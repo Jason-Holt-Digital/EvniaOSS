@@ -3,176 +3,174 @@ import os
 import Testing
 @testable import EvniaKit
 
-private final class SimulatedDisplay: Adjustable {
-    var brightness: UInt8 = 100
-    var reads = 0
-    var writes: [DDC.Brightness] = []
-    var failDip = false
-    var loseConnection = false
-    var ignoredRestores = 0
-    var failRead: Int?
-    var overrides: [Int: UInt8] = [:]
-    var changed: [Level] = []
+private let brightnessQuery: [UInt8] = [0x82, 1, 0x10, 0xAC]
+private let contrastQuery: [UInt8] = [0x82, 1, 0x12, 0xAE]
+private let dip: [UInt8] = [0x84, 3, 0x10, 0, 95, 0xF7]
+private let original: [UInt8] = [0x84, 3, 0x10, 0, 100, 0xCC]
 
-    func set(_ level: Level, to value: Int) throws {
-        changed.append(level)
-        brightness = UInt8(value)
-    }
+private let otherMonitor = Target(
+    display: Display(name: "34M2C5601QA", manufacturer: "PHL", vendor: 0x410C, product: 0xC461,
+                     edid: "another", port: 2),
+    proxyID: 1, displayID: 0xE71A_0002)
 
-    func validate() throws {
-        if loseConnection && !writes.isEmpty { throw MonitorError.connectionChanged }
-    }
+private struct Trigger: Sendable {
+    let frame: [UInt8]
+    let number: Int
+    let action: @Sendable () -> Void
+}
 
-    func read(_ feature: Feature) throws(MonitorError) -> Reading {
-        reads += 1
-        if reads == failRead { throw .invalidReply }
-        let current = overrides[reads] ?? brightness
-        let data: [UInt8] = [0x6E, 0x88, 2, 0, feature.rawValue, 0, 0, 100, 0, current]
-        return try DDC.decode(data + [data.reduce(0x50, ^)], for: feature)
+/// Runs each action right after the monitor receives the given frame for the given time (1-based).
+private func on(_ monitor: SimulatedMonitor, _ triggers: Trigger...) {
+    let seen = OSAllocatedUnfairLock(initialState: [[UInt8]: Int]())
+    monitor.onStep = { step in
+        guard case .write(let frame, _) = step else { return }
+        let count = seen.withLock { $0[frame, default: 0] += 1; return $0[frame, default: 0] }
+        for trigger in triggers where trigger.frame == frame && trigger.number == count { trigger.action() }
     }
+}
 
-    func brightness(_ level: DDC.Brightness) throws {
-        writes.append(level)
-        if level == .original && ignoredRestores > 0 {
-            ignoredRestores -= 1
-            throw MonitorError.transport(-1)
-        }
-        brightness = level.rawValue
-        if level == .dip && failDip { throw MonitorError.transport(-1) }
-    }
+private func cancelCurrentTask() {
+    withUnsafeCurrentTask { $0?.cancel() }
+}
+
+private func connected(_ monitor: SimulatedMonitor) async throws -> (Evnia, PanelSnapshot) {
+    let evnia = Evnia(simulating: monitor)
+    let panel = try await evnia.poll()
+    monitor.forgetSteps()
+    return (evnia, panel)
+}
+
+private func verify(_ monitor: SimulatedMonitor) async -> Result<BrightnessCheck, any Error> {
+    let evnia = Evnia(simulating: monitor)
+    return await Task { try await evnia.verifyBrightness() }.result
+}
+
+private func brightness(_ monitor: SimulatedMonitor) -> UInt16? {
+    monitor[code: 0x10]?.current
 }
 
 @Test(arguments: Level.allCases)
-func changesOnlySelectedLevel(_ level: Level) throws {
-    let display = SimulatedDisplay()
-    #expect(try level.apply(.absolute(63), on: display) == 63)
-    #expect(display.changed == [level])
-    #expect(display.reads == 2)
-    #expect(try DDC.adjustment(level, to: 63)[2] == level.feature.rawValue)
-    #expect(throws: MonitorError.outOfRange) { try level.apply(.absolute(101), on: display) }
+func changesOnlySelectedLevel(_ level: Level) async throws {
+    let monitor = SimulatedMonitor()
+    let (evnia, panel) = try await connected(monitor)
+    #expect(try await evnia.change(level, by: .absolute(63), on: panel) == 63)
+    let levels = [0x10, 0x12, 0x62].map { monitor[code: $0]?.current }
+    #expect(levels == Level.allCases.map { $0 == level ? 63 : $0 == .brightness ? 100 : 50 })
+    #expect(monitor.sets.count == 1)
+    await #expect(throws: MonitorError.outOfRange) { try await evnia.change(level, by: .absolute(101), on: panel) }
+    #expect(monitor.sets.count == 1)
     #expect(throws: MonitorError.outOfRange) { try DDC.adjustment(level, to: -1) }
-    #expect(display.changed == [level])
 }
 
-@Test func boundedRelativeUpdatesAndFailedVerification() throws {
-    let display = SimulatedDisplay()
-    #expect(try Level.brightness.apply(.delta(5), on: display) == 100)
-    #expect(display.changed.isEmpty)
-    display.brightness = 3
-    #expect(try Level.brightness.apply(.delta(-5), on: display) == 0)
-    display.overrides[5] = 3
-    #expect(throws: MonitorError.updateNotConfirmed) {
-        try Level.brightness.apply(.absolute(75), on: display)
+@Test func boundedRelativeUpdatesAndFailedVerification() async throws {
+    let monitor = SimulatedMonitor()
+    let (evnia, panel) = try await connected(monitor)
+    #expect(try await evnia.change(.brightness, by: .delta(5), on: panel) == 100)
+    #expect(monitor.sets.isEmpty)
+    monitor[code: 0x10]?.current = 3
+    #expect(try await evnia.change(.brightness, by: .delta(-5), on: panel) == 0)
+    monitor.ignoresSets = true
+    await #expect(throws: MonitorError.updateNotConfirmed) {
+        try await evnia.change(.brightness, by: .absolute(75), on: panel)
     }
 }
 
 @Test func validZeroAndUnavailableAreDifferent() async throws {
-    let display = SimulatedDisplay()
-    display.brightness = 0
-    display.failRead = 2
-    let values = try await Evnia.shared.snapshot(on: display)
+    let monitor = SimulatedMonitor()
+    monitor[code: 0x10]?.current = 0
+    monitor[code: 0x62]?.current = 0
+    on(monitor, Trigger(frame: contrastQuery, number: 1) { monitor.corruptNextReply() })
+    let values = try await Evnia(simulating: monitor).snapshot()
     #expect(values.map(\.feature) == [.brightness, .contrast, .volume, .input])
     #expect(try values[0].value.get().current == 0)
     #expect(values[1].value == .failure(.invalidReply))
     #expect(try values[2].value.get().current == 0)
 }
 
-@Test func dipAndVerify() throws {
-    let display = SimulatedDisplay()
-    let check = try BrightnessCheck.run(on: display) { false }
+@Test func dipAndVerify() async throws {
+    let monitor = SimulatedMonitor()
+    let check = try await verify(monitor).get()
     #expect([check.before, check.dimmed, check.restored, check.confirmed].map(\.current) == [100, 95, 100, 100])
-    #expect(display.reads == 5)
-    #expect(display.writes == [.dip, .original])
+    #expect(monitor.sets == [dip, original])
     #expect(check.restoreAttempts == 1)
 }
 
-@Test(arguments: [1, 2])
-func refusesUnstableOrUnexpectedOriginal(index: Int) {
-    let display = SimulatedDisplay()
-    display.overrides[index] = 98
-    #expect(throws: MonitorError.unsafeBaseline) { try BrightnessCheck.run(on: display) { false } }
-    #expect(display.writes.isEmpty)
+// The snapshot reads brightness first; changing it after that query reaches the check's own reads.
+@Test(arguments: [false, true])
+func refusesUnstableOrUnexpectedOriginal(unstable: Bool) async {
+    let monitor = SimulatedMonitor()
+    on(monitor, Trigger(frame: brightnessQuery, number: unstable ? 2 : 1) { monitor[code: 0x10]?.current = 98 })
+    await #expect(throws: MonitorError.unsafeBaseline) { try await verify(monitor).get() }
+    #expect(monitor.sets.isEmpty)
 }
 
 @Test(arguments: [false, true])
-func cancellation(afterSend: Bool) {
-    let display = SimulatedDisplay()
-    #expect(throws: CancellationError.self) {
-        try BrightnessCheck.run(on: display) { !afterSend || !display.writes.isEmpty }
-    }
-    #expect(display.writes == (afterSend ? [.dip, .original] : []))
-    #expect(display.brightness == 100)
+func cancellation(afterSend: Bool) async {
+    let monitor = SimulatedMonitor()
+    on(monitor, afterSend ? Trigger(frame: dip, number: 1, action: cancelCurrentTask)
+                          : Trigger(frame: brightnessQuery, number: 3, action: cancelCurrentTask))
+    await #expect(throws: CancellationError.self) { try await verify(monitor).get() }
+    #expect(monitor.sets == (afterSend ? [dip, original] : []))
+    #expect(brightness(monitor) == 100)
 }
 
-@Test func failedSendCanStillChangeBrightness() {
-    let display = SimulatedDisplay()
-    display.failDip = true
-    #expect(throws: MonitorError.transport(-1)) { try BrightnessCheck.run(on: display) { false } }
-    #expect(display.brightness == 100)
-    #expect(display.writes == [.dip, .original])
-    #expect(display.reads == 4)
+@Test func failedSendCanStillChangeBrightness() async {
+    let monitor = SimulatedMonitor()
+    monitor.failNextSets(.reached)
+    await #expect(throws: MonitorError.transport(-1)) { try await verify(monitor).get() }
+    #expect(brightness(monitor) == 100)
+    #expect(monitor.sets == [dip, original])
 }
 
 @Test(arguments: [false, true])
-func failedDimReadStillRestores(malformed: Bool) {
-    let display = SimulatedDisplay()
-    if malformed { display.failRead = 3 } else { display.overrides[3] = 100 }
-    #expect(throws: malformed ? MonitorError.invalidReply : .dimNotConfirmed) {
-        try BrightnessCheck.run(on: display) { false }
-    }
-    #expect(display.writes == [.dip, .original])
-    #expect(display.brightness == 100)
+func failedDimReadStillRestores(malformed: Bool) async {
+    let monitor = SimulatedMonitor()
+    on(monitor, Trigger(frame: dip, number: 1) {
+        if malformed { monitor.corruptNextReply() } else { monitor[code: 0x10]?.current = 100 }
+    })
+    await #expect(throws: malformed ? MonitorError.invalidReply : .dimNotConfirmed) { try await verify(monitor).get() }
+    #expect(monitor.sets == [dip, original])
+    #expect(brightness(monitor) == 100)
 }
 
-@Test func retryOnlyRestoration() throws {
-    let display = SimulatedDisplay()
-    display.ignoredRestores = 1
-    let result = try BrightnessCheck.run(on: display) { false }
+@Test func retryOnlyRestoration() async throws {
+    let monitor = SimulatedMonitor()
+    on(monitor, Trigger(frame: dip, number: 1) { monitor.failNextSets(.lost) })
+    let result = try await verify(monitor).get()
     #expect(result.restoreAttempts == 2)
-    #expect(display.writes == [.dip, .original, .original])
+    #expect(monitor.sets == [dip, original, original])
     #expect(result.confirmed.current == 100)
 }
 
-private struct TraceDisplay: Connection, Sendable {
-    let trace: OSAllocatedUnfairLock<[Int]>
-    let caller: Int
+@Test func lostConfirmationRetriesRecovery() async throws {
+    let monitor = SimulatedMonitor()
+    // Brightness reads: snapshot, stable original twice, dimmed, restored, then the confirmation.
+    on(monitor, Trigger(frame: brightnessQuery, number: 6) { monitor.corruptNextReply() })
+    let result = try await verify(monitor).get()
+    #expect(monitor.sets == [dip, original, original])
+    #expect(result.confirmed.current == 100)
+}
 
-    func validate() throws {}
-
-    func read(_ feature: Feature) throws(MonitorError) -> Reading {
-        trace.withLock { $0.append(caller) }
-        Thread.sleep(forTimeInterval: 0.001)
-        throw .unsupported
-    }
-
-    func brightness(_ level: DDC.Brightness) throws {
-        Issue.record("Read-only snapshots must never change brightness")
-    }
+@Test(arguments: [false, true])
+func failedRecoveryTakesPriority(disconnected: Bool) async {
+    let monitor = SimulatedMonitor()
+    monitor.failNextSets(.reached)
+    on(monitor, Trigger(frame: dip, number: 1) {
+        if disconnected { monitor.currentTarget = otherMonitor } else { monitor.failNextSets(.lost, count: 2) }
+    })
+    await #expect(throws: MonitorError.restoreUnconfirmed) { try await verify(monitor).get() }
+    #expect(monitor.sets == (disconnected ? [dip] : [dip, original, original]))
 }
 
 @Test func concurrentSnapshotsDoNotInterleave() async throws {
-    let trace = OSAllocatedUnfairLock(initialState: [Int]())
-    async let first = Evnia.shared.snapshot(on: TraceDisplay(trace: trace, caller: 1))
-    async let second = Evnia.shared.snapshot(on: TraceDisplay(trace: trace, caller: 2))
+    let monitor = SimulatedMonitor()
+    monitor.onStep = { _ in Thread.sleep(forTimeInterval: 0.001) }
+    let evnia = Evnia(simulating: monitor)
+    async let first = evnia.snapshot()
+    async let second = evnia.snapshot()
     _ = try await (first, second)
-    let actual = trace.withLock { $0 }
-    #expect(actual == [1, 1, 1, 1, 2, 2, 2, 2] || actual == [2, 2, 2, 2, 1, 1, 1, 1])
-}
-
-@Test func lostConfirmationRetriesRecovery() throws {
-    let display = SimulatedDisplay()
-    display.failRead = 5
-    let result = try BrightnessCheck.run(on: display) { false }
-    #expect(display.writes == [.dip, .original, .original])
-    #expect(result.confirmed.current == 100)
-}
-
-@Test(arguments: [false, true])
-func failedRecoveryTakesPriority(disconnected: Bool) {
-    let display = SimulatedDisplay()
-    display.failDip = true
-    display.loseConnection = disconnected
-    display.ignoredRestores = 2
-    #expect(throws: MonitorError.restoreUnconfirmed) { try BrightnessCheck.run(on: display) { false } }
-    #expect(display.writes == (disconnected ? [.dip] : [.dip, .original, .original]))
+    let reads = ["write 82 01 10 AC", "write 82 01 12 AE", "write 82 01 62 DE", "write 82 01 60 DC"]
+        .flatMap { [$0, "wait 60ms", "read"] }
+    let one = ["locate", "open"] + reads + ["locate"]
+    #expect(monitor.transcript == one + one)
 }
