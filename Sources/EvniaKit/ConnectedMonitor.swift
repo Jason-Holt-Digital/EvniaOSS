@@ -1,7 +1,4 @@
 import Foundation
-import OSLog
-
-private let lightLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "EvniaKit", category: "ambiglow")
 
 func hex(_ bytes: [UInt8]) -> String {
     bytes.map { String(format: "%02X", $0) }.joined(separator: " ")
@@ -55,59 +52,6 @@ final class ConnectedMonitor {
         try validate()
         return try DDC.decode(exchange(DDC.query(detail: item), wait: item.extended ? .extended : .standard),
                               echo: item.extended ? 0xE2 : item.code)
-    }
-
-    func lighting() throws -> AmbiglowSnapshot {
-        // E2 doesn't echo the item. A standard reply between mode reads exposes
-        // lagged replies even when two consecutive E2 responses would look equal.
-        var markerFeature = Feature.brightness
-        do {
-            let snapshot = try AmbiglowSnapshot.checked { item in
-                try Task.checkCancellation()
-                try validate()
-                if item == .mode {
-                    let marker = try read(markerFeature)
-                    lightLog.info("marker \(String(describing: markerFeature), privacy: .public): \(hex(marker.reply), privacy: .public)")
-                    guard marker.percent != nil else { throw MonitorError.invalidReply }
-                    markerFeature = .volume
-                }
-                let reply = try exchange(item.getFrame, wait: .extended)
-                lightLog.info("read \(String(describing: item), privacy: .public): \(hex(reply), privacy: .public)")
-                return reply
-            }
-            try validate()
-            lightLog.info("snapshot \(String(describing: snapshot), privacy: .public)")
-            return snapshot
-        } catch {
-            lightLog.error("read failed: \(String(describing: error), privacy: .public)")
-            throw error
-        }
-    }
-
-    func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot) throws -> AmbiglowSnapshot {
-        lightLog.notice("change \(String(describing: change), privacy: .public) from \(String(describing: baseline), privacy: .public)")
-        do {
-            let result = try change.perform(baseline: baseline, read: lighting, validate: validate, probe: { item in
-                try validate()
-                let reply: [UInt8]
-                switch item {
-                case .brightness: reply = try read(.brightness).reply
-                case .volume: reply = try read(.volume).reply
-                case .mode: reply = try exchange(AmbiglowItem.mode.getFrame, wait: .extended)
-                }
-                lightLog.info("marker \(String(describing: item), privacy: .public): \(hex(reply), privacy: .public)")
-                return reply
-            }) { packet in
-                lightLog.notice("send \(hex(packet), privacy: .public)")
-                if case .effect = change { try send(packet, settle: .milliseconds(1800)) }
-                else { try send(packet, settle: .milliseconds(200)) }
-            }
-            lightLog.notice("confirmed \(String(describing: result), privacy: .public)")
-            return result
-        } catch {
-            lightLog.error("change failed: \(String(describing: error), privacy: .public)")
-            throw error
-        }
     }
 
     func brightness(_ level: DDC.Brightness) throws {

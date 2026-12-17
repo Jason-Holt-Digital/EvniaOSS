@@ -133,6 +133,10 @@ How fast an animated **Effect** moves: Low, Normal or High.
 One consistent read of the **Effect** together with the **Rear brightness**, **Stored color** and **Speed** that **Effect** uses.
 _Avoid_: lighting state
 
+**Effect confirmation**:
+The alternating **Marker reads** and **Effect** reads around an **Effect** Set that make a one- or two-reply lag visible. Before the Set they must show the **Baseline** **Effect**; after it, the requested **Effect**.
+_Avoid_: effect verification, mode probe
+
 ## Around the app
 
 **Menu panel**:

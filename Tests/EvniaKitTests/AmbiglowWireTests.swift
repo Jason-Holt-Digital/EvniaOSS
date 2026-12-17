@@ -1,100 +1,68 @@
 import Testing
 @testable import EvniaKit
 
-private func hex(_ bytes: [UInt8]) -> String {
-    bytes.map { String(format: "%02X", $0) }.joined(separator: " ")
+// Ambiglow wire steps through the Simulated monitor: every frame written, plus the Settle wait after a Set.
+// WireLogTests pins the full transcripts (Target checks, Get waits) for the default Ambiglow scenarios.
+private func frames(_ monitor: SimulatedMonitor) -> [String] {
+    monitor.transcript.filter { $0.hasPrefix("write") || $0 == "wait 200ms" || $0 == "wait 1800ms" }
+        .map { $0.replacingOccurrences(of: "write ", with: "") }
 }
 
-func reply(_ value: UInt8, max: UInt8) -> [UInt8] {
-    let bytes: [UInt8] = [0x6E, 0x88, 2, 0, 0xE2, 0, 0, max, 0, value]
-    return bytes + [bytes.reduce(0x50, ^)]
+private func monitor(_ effect: AmbiglowMode) -> SimulatedMonitor {
+    let monitor = SimulatedMonitor()
+    monitor[code: 0xE2A019]?.current = UInt16(effect.rawValue)
+    return monitor
 }
 
-func marker(_ probe: LightingChange.Probe, mode: AmbiglowMode) -> [UInt8] {
-    let bytes: [UInt8] = switch probe {
-    case .brightness: [0x6E, 0x88, 2, 0, 0x10, 0, 0, 100, 0, 100]
-    case .volume: [0x6E, 0x88, 2, 0, 0x62, 0, 0, 100, 0, 50]
-    case .mode: [0x6E, 0x88, 2, 0, 0xE2, 0, 0, 5, 0, mode.rawValue]
+private let brightnessMarker = "82 01 10 AC", volumeMarker = "82 01 62 DE"
+private let mode = "84 01 E2 A0 19 E1", color = "84 01 E2 A0 1A E2"
+private let rear = "84 01 E2 A0 1C E4", speed = "84 01 E2 A0 1D E5"
+
+private func read(_ effect: AmbiglowMode) -> [String] {
+    switch effect {
+    case .off: [brightnessMarker, mode, volumeMarker, mode]
+    case .followVideo: [brightnessMarker, mode, rear, volumeMarker, mode, rear]
+    case .staticMode: [brightnessMarker, mode, rear, color, volumeMarker, mode, color, rear]
+    case .colorShift, .colorWave, .colorBreathing, .starryNight:
+        [brightnessMarker, mode, rear, color, speed, color, rear, volumeMarker, mode, speed]
     }
-    return bytes + [bytes.reduce(0x50, ^)]
 }
 
-private func snapshot(_ mode: AmbiglowMode, color: AmbiglowColor = .blue, brightness: AmbiglowBrightness = .brightest,
-                      speed: AmbiglowSpeed = .low) -> AmbiglowSnapshot {
-    AmbiglowSnapshot(mode: mode,
-                     color: AmbiglowItem.color.isAvailable(in: mode) ? color : nil,
-                     brightness: AmbiglowItem.brightness.isAvailable(in: mode) ? brightness : nil,
-                     speed: AmbiglowItem.speed.isAvailable(in: mode) ? speed : nil)
-}
-
-private func readTranscript(_ state: AmbiglowSnapshot) throws -> [String] {
-    var log: [String] = []
-    let result = try AmbiglowSnapshot.checked { item in
-        log.append("get \(hex(item.getFrame))")
-        return switch item {
-        case .mode: reply(state.mode.rawValue, max: 5)
-        case .color: reply(state.color!.rawValue, max: 13)
-        case .brightness: reply(state.brightness!.rawValue, max: 2)
-        case .speed: reply(state.speed!.rawValue, max: 2)
-        }
-    }
-    #expect(result == state)
-    return log
-}
-
-private func changeTranscript(_ change: LightingChange, from before: AmbiglowSnapshot,
-                              to after: AmbiglowSnapshot) throws -> [String] {
-    var log: [String] = []
-    var sent = false
-    let result = try change.perform(baseline: before, read: {
-        log.append("read")
-        return sent ? after : before
-    }, validate: {
-        log.append("validate")
-    }, probe: { probe in
-        log.append("marker \(probe)")
-        return marker(probe, mode: (sent ? after : before).mode)
-    }, send: { frame in
-        log.append("set \(hex(frame))")
-        sent = true
-    })
-    #expect(result == after)
-    return log
-}
-
-private let mode = "get 84 01 E2 A0 19 E1"
-private let color = "get 84 01 E2 A0 1A E2"
-private let brightness = "get 84 01 E2 A0 1C E4"
-private let speed = "get 84 01 E2 A0 1D E5"
+private let markersBeforeEffect = [brightnessMarker, mode, volumeMarker, mode, brightnessMarker]
+private let markersAfterEffect = [volumeMarker, mode, brightnessMarker, mode, volumeMarker]
 
 @Test(arguments: AmbiglowMode.allCases)
-func ambiglowReadWire(effect: AmbiglowMode) throws {
-    let expected: [String] = switch effect {
-    case .off: [mode, mode]
-    case .followVideo: [mode, brightness, mode, brightness]
-    case .staticMode: [mode, brightness, color, mode, color, brightness]
-    case .colorShift, .colorWave, .colorBreathing, .starryNight:
-        [mode, brightness, color, speed, color, brightness, mode, speed]
-    }
-    #expect(try readTranscript(snapshot(effect)) == expected)
+func ambiglowReadWire(effect: AmbiglowMode) async throws {
+    let monitor = monitor(effect)
+    let evnia = Evnia(simulating: monitor)
+    let panel = try await evnia.poll()
+    monitor.forgetSteps()
+    let snapshot = try #require(try await evnia.details(.lighting, on: panel).lighting)
+    #expect(snapshot.mode == effect)
+    #expect(frames(monitor) == read(effect))
 }
 
-@Test func ambiglowChangeWire() throws {
-    let starry = snapshot(.starryNight)
-    let parameter = { (frame: String) in ["read", "validate", "set " + frame, "read", "validate"] }
-    #expect(try changeTranscript(.color(.azure), from: starry, to: snapshot(.starryNight, color: .azure))
-            == parameter("86 03 E2 A0 1A 00 07 E5"))
-    #expect(try changeTranscript(.brightness(.bright), from: starry, to: snapshot(.starryNight, brightness: .bright))
-            == parameter("86 03 E2 A0 1C 00 00 E4"))
-    #expect(try changeTranscript(.speed(.high), from: starry, to: snapshot(.starryNight, speed: .high))
-            == parameter("86 03 E2 A0 1D 00 02 E7"))
-    #expect(try changeTranscript(.effect(.staticMode), from: starry, to: snapshot(.staticMode)) == [
-        "read",
-        "marker brightness", "marker mode", "marker volume", "marker mode", "marker brightness",
-        "validate",
-        "set 86 03 E2 A0 19 00 07 E6",
-        "marker volume", "marker mode", "marker brightness", "marker mode", "marker volume",
-        "read", "validate",
-    ])
-    #expect(try changeTranscript(.color(.blue), from: starry, to: starry) == ["read", "validate"])
+@Test(arguments: [
+    (AmbiglowMode.starryNight, LightingChange.brightness(.bright), Optional("86 03 E2 A0 1C 00 00 E4")),
+    (.starryNight, .speed(.high), "86 03 E2 A0 1D 00 02 E7"),
+    (.staticMode, .color(.azure), "86 03 E2 A0 1A 00 07 E5"),
+    (.starryNight, .color(.blue), nil),
+    (.starryNight, .effect(.off), "86 03 E2 A0 19 00 00 E1"),
+    (.off, .effect(.followVideo), "86 03 E2 A0 19 00 01 E0"),
+])
+func ambiglowChangeWire(from effect: AmbiglowMode, change: LightingChange, set: String?) async throws {
+    let monitor = monitor(effect)
+    let evnia = Evnia(simulating: monitor)
+    let panel = try await evnia.poll()
+    let baseline = try #require(try await evnia.details(.lighting, on: panel).lighting)
+    monitor.forgetSteps()
+    let result = try await evnia.setRear(change, baseline: baseline, on: panel)
+    let expected: [String] = switch (change, set) {
+    case (_, nil): read(effect)
+    case (.effect(let destination), let set?):
+        read(effect) + markersBeforeEffect + [set, "wait 1800ms"] + markersAfterEffect + read(destination)
+    case (_, let set?): read(effect) + [set, "wait 200ms"] + read(effect)
+    }
+    #expect(frames(monitor) == expected)
+    #expect(result != baseline || set == nil)
 }
