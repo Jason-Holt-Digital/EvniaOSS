@@ -29,9 +29,10 @@ struct OperationGate {
 
     private static let conflicts: Set<Set<MonitorOperation>> = [
         [.refresh], [.refresh, .level], [.refresh, .profile], [.refresh, .shortcut], [.refresh, .lighting],
+        [.refresh, .setting],
         [.level, .profile], [.level, .shortcut],
         [.profile], [.profile, .shortcut], [.profile, .lighting], [.profile, .setting],
-        [.shortcut], [.shortcut, .lighting],
+        [.shortcut], [.shortcut, .lighting], [.shortcut, .setting],
         [.lighting],
         [.setting],
     ]
