@@ -77,7 +77,7 @@ A fresh **Reading** of another **Setting** that decides whether a **Change** is 
 _Avoid_: precondition, check
 
 **Readback**:
-The **Reading** taken after a **Change** is sent, to see what the **Monitor** now reports.
+The **Reading**, or a few **Readings** within a fixed time, taken after a **Change** is sent, to see what the **Monitor** now reports.
 _Avoid_: verify, confirmation read
 
 **Confirmed change**:
