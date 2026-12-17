@@ -9,12 +9,17 @@ let package = Package(
         .executable(name: "evnia", targets: ["Diagnostic"]),
         .executable(name: "EvniaMenu", targets: ["EvniaApp"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),
+    ],
     targets: [
         .target(name: "CDisplay"),
         .target(name: "EvniaKit", dependencies: ["CDisplay"]),
         .executableTarget(name: "Diagnostic", dependencies: ["EvniaKit", "CDisplay"]),
-        .executableTarget(name: "EvniaApp", dependencies: ["EvniaKit"],
-                          swiftSettings: [.defaultIsolation(MainActor.self)]),
+        .executableTarget(name: "EvniaApp",
+                          dependencies: ["EvniaKit", .product(name: "Sparkle", package: "sparkle")],
+                          swiftSettings: [.defaultIsolation(MainActor.self)],
+                          linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
         .testTarget(name: "EvniaKitTests", dependencies: ["EvniaKit"]),
         .testTarget(name: "EvniaAppTests", dependencies: ["EvniaApp", "EvniaKit", "CDisplay"]),
     ]

@@ -147,6 +147,10 @@ _Avoid_: control center, details window
 The optional feature that sends the keyboard's brightness keys to the **Monitor** when the focused window is on it.
 _Avoid_: hotkeys, media keys
 
+**App update**:
+A newer EvniaOSS version that Sparkle finds in the release feed, downloads, checks and installs.
+_Avoid_: upgrade, update (alone; a **Change** to the **Monitor** is never an update)
+
 **Simulated monitor**:
 An in-process stand-in for the **Monitor**, used by previews and tests. It never touches the real **Monitor**.
 _Avoid_: fake monitor, demo, fixture, preview device

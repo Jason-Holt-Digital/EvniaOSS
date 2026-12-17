@@ -8,6 +8,7 @@ final class MenuApp: NSObject, NSApplicationDelegate {
     private let popover = NSPopover()
     private lazy var model = PanelModel()
     private var keys: KeySettings?
+    private var updates: AppUpdates?
     private var detailsWindow: NSWindow?
     #if DEBUG
     private var testWindow: NSPanel?
@@ -33,6 +34,7 @@ final class MenuApp: NSObject, NSApplicationDelegate {
         let controller = NSHostingController(rootView: PausedPanel())
         controller.sizingOptions = [.preferredContentSize]
         popover.contentViewController = controller
+        updates = AppUpdates()
         #else
         #if DEBUG
         let args = CommandLine.arguments
@@ -51,10 +53,13 @@ final class MenuApp: NSObject, NSApplicationDelegate {
         }
         let settings = KeySettings(model: model, defaults: preview ? nil : .standard,
                                    system: preview ? .preview : .live)
+        updates = preview ? nil : AppUpdates()
         #else
         let fixture = false
         let settings = KeySettings(model: model, defaults: .standard, system: .live)
+        updates = AppUpdates()
         #endif
+        settings.updates = updates
         EvniaBrightnessActions.register(model: model)
         keys = settings
         let menu = NSMenu()

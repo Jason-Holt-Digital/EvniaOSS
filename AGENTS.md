@@ -1,6 +1,6 @@
 # EvniaOSS
 
-A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. Swift package, no dependencies, Apple silicon, macOS 26+, Swift 6.3+.
+A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. Swift package whose one dependency is Sparkle (App updates), Apple silicon, macOS 26+, Swift 6.3+.
 
 - Domain words: [GLOSSARY.md](GLOSSARY.md). Use those terms in new names, comments, commits and PRs. Existing identifiers keep their names until a pull request renames them on purpose.
 - Decisions not to re-open: [docs/adr/](docs/adr/). [ADR 0001](docs/adr/0001-hardware-safety-rules.md) holds the hardware safety rules. [ADR 0002](docs/adr/0002-ddc-transport-port.md) puts all Monitor I/O behind one transport port.
@@ -34,9 +34,11 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 | All controls window and its pages | `Sources/EvniaApp/ControlCenter.swift` |
 | Ambiglow views | `Sources/EvniaApp/LightingView.swift` |
 | Display names for Settings and values | `Sources/EvniaApp/Labels.swift` |
-| Settings view, Brightness keys opt-in, Open at login | `Sources/EvniaApp/KeyPreferences.swift` |
+| Settings view, Brightness keys opt-in, Open at login, Check for Updates | `Sources/EvniaApp/KeyPreferences.swift` |
 | Brightness keys: event tap and focused-window lookup | `Sources/EvniaApp/BrightnessKeyRouter.swift`, `Sources/EvniaApp/EvniaWindowFocus.swift` |
 | Shortcuts actions | `Sources/EvniaApp/BrightnessIntents.swift` |
+| App updates: the Sparkle updater and bringing its windows to the front | `Sources/EvniaApp/AppUpdates.swift` |
+| Embedding Sparkle.framework; signing it, notarizing and the appcast | `build-app.sh`; `scripts/release.sh` |
 | The `evnia` Diagnostic | `Sources/Diagnostic/main.swift` |
 
 ## Build and test
@@ -45,6 +47,7 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 - `sh build-app.sh debug` builds the app; `sh build-app.sh fixture` builds one that cannot reach the Monitor. Preview launch arguments are in docs/DEVELOPMENT.md.
 - Kit tests: `Tests/EvniaKitTests` (frames, Level Changes and Brightness verification, Settings and Ambiglow, the Operation gate table, golden wire logs (Ambiglow and per operation), Simulated monitor faults). App tests: `Tests/EvniaAppTests` (`PanelModel` races, Brightness keys, Shortcuts).
 - Code under `#if EVNIA_VERIFY` (`ControlTrial.swift`, `LightingIntegration.swift`) writes to the real Monitor. Compile with that flag or run that code only after Jason approves that specific run.
+- Don't name a worktree folder `sparkle`: SwiftPM takes the root package's identity from the folder name, and it then clashes with the Sparkle dependency.
 - `swift run evnia`, `evnia --read` and `evnia --probe` only read. `evnia --verify-brightness=100:95:100` writes and needs the same approval.
 
 ## Working rules

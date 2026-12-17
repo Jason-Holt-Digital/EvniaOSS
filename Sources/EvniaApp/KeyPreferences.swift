@@ -28,6 +28,7 @@ extension BrightnessKeyRouter.System {
     private let defaults: UserDefaults?
     let router: BrightnessKeyRouter
     let login: LoginItem?
+    var updates: AppUpdates?
     var showPreferences = false
     private(set) var status = BrightnessKeyRouter.Status.off
     var enabled: Bool {
@@ -120,6 +121,14 @@ struct KeyPreferences: View {
                 } else if let problem = login.problem {
                     Text(problem).font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let updates = settings.updates {
+                Divider()
+                HStack {
+                    Label("Updates", systemImage: "arrow.down.circle").font(.headline)
+                    Spacer()
+                    Button("Check for Updates…") { updates.check() }.buttonStyle(.glass)
                 }
             }
         }

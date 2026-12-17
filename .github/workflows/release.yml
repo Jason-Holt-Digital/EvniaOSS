@@ -84,10 +84,14 @@ jobs:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_NOTARY_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_NOTARY_ISSUER_ID }}
           NOTARY_KEY: ${{ secrets.APP_STORE_CONNECT_NOTARY_KEY }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
         run: |
           set -euo pipefail
+          : "${SPARKLE_ED_PRIVATE_KEY:?is empty or unset}"
           export ASC_PRIVATE_KEY_PATH="$RUNNER_TEMP/notary.p8"
-          (umask 077 && printf '%s' "$NOTARY_KEY" > "$ASC_PRIVATE_KEY_PATH")
+          export SPARKLE_KEY_FILE="$RUNNER_TEMP/sparkle.key"
+          (umask 077 && printf '%s' "$NOTARY_KEY" > "$ASC_PRIVATE_KEY_PATH" \
+            && printf '%s' "$SPARKLE_ED_PRIVATE_KEY" > "$SPARKLE_KEY_FILE")
           sh scripts/release.sh --release "$GITHUB_REPOSITORY"
 
       - uses: actions/upload-artifact@v7
@@ -96,11 +100,12 @@ jobs:
           path: |
             dist/*/*.dmg
             dist/*/SHA256SUMS.txt
+            dist/*/appcast.xml
           if-no-files-found: error
           retention-days: 30
 
       - name: Remove signing material
         if: always()
         run: |
-          rm -f "$RUNNER_TEMP/notary.p8"
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/sparkle.key"
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
