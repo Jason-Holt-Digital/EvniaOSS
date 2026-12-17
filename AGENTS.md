@@ -20,7 +20,7 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 | Finding the one Monitor and its Target in the IORegistry | `Sources/EvniaKit/Display.swift` |
 | The `Evnia` actor (serializes Operations, the only one on the IOKit transport), Brightness verification, the read-only probe | `Sources/EvniaKit/Evnia.swift` |
 | The DDC transport port (`DDCTransport`, `DDCLink`) and its IOKit adapter | `Sources/EvniaKit/Transport.swift` |
-| `ConnectedMonitor`: one Operation's link to its Target, Target checks, Settle waits around Readings, Marker reads | `Sources/EvniaKit/ConnectedMonitor.swift` |
+| `ConnectedMonitor`: one Operation's link to its Target, Target checks, Settle waits around Readings | `Sources/EvniaKit/ConnectedMonitor.swift` |
 | Refused and unconfirmed Changes: `ChangeFailure`, `Refusal`, and the rule that sorts a step's error by whether a Set write was attempted | `Sources/EvniaKit/ChangeFailure.swift` |
 | `SimulatedMonitor` (DEBUG only): the transport adapter for tests, with stored Settings, wire transcript and faults | `Sources/EvniaKit/SimulatedMonitor.swift` |
 | Levels, `Edit`, `PanelSnapshot`, the `PanelDevice` protocol | `Sources/EvniaKit/Controls.swift` |
