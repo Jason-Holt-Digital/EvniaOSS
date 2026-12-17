@@ -4,11 +4,11 @@ Native Swift DDC/CI for one Philips Evnia 34M2C5601QA (PHLC461). Requires an App
 
 ## Menu bar app
 
-Run `sh build-app.sh` in this directory with Xcode selected and the Swift Build backend. Open the printed `Evnia.app` on this Mac, then click the monitor with a sun in the menu bar. This locally ad-hoc-signed build is not notarized. There is no Dock icon, login item or automatic installation.
+Run `sh build-app.sh` in this directory with Xcode selected and the Swift Build backend. Open the printed `EvniaOSS.app` on this Mac, then click the monitor with a sun in the menu bar. This locally ad-hoc-signed build is not notarized. There is no Dock icon or automatic installation, and Open at login is off by default.
 
 The three sliders request a change immediately on user interaction. Arrow keys work on focused sliders. Changes are coalesced, bound to the same display and checked by reading the value back. A failed verification hides the stale value until refresh (⌘R). The input is read-only. Quit from the panel with ⌘Q.
 
-Settings (⌘,) lets you opt into five-point brightness steps on the display containing the active window. Off by default. Allow Evnia in System Settings → Privacy & Security → Accessibility only if you want this feature. The app uses that access to find the focused window and intercept unmodified system brightness events. It does not record typed text. Other displays, ambiguous focus, unavailable brightness and modified shortcuts keep their normal behavior. An accepted key cannot be replayed if a later monitor operation fails. Turn the switch off to remove the filter; permission stays in macOS. A new ad-hoc build may need authorization again.
+Settings (⌘,) lets you opt into five-point brightness steps on the display containing the active window. Off by default. Allow EvniaOSS in System Settings → Privacy & Security → Accessibility only if you want this feature. The app uses that access to find the focused window and intercept unmodified system brightness events. It does not record typed text. Other displays, ambiguous focus, unavailable brightness and modified shortcuts keep their normal behavior. An accepted key cannot be replayed if a later monitor operation fails. Turn the switch off to remove the filter; permission stays in macOS. A new ad-hoc build may need authorization again.
 
 ### SmartImage
 
