@@ -243,13 +243,16 @@ private final class Check {
 private actor Fixture: PanelDevice {
     enum Fault: CaseIterable { case none, cancelled, uncertain, disconnect, ignoredRestore, badBaseline }
     var state = PanelSnapshot(simulatedID: 8, levels: [.brightness: 100, .contrast: 50, .volume: 50], input: 0x2215)
-    let monitor = SimulatedMonitor()
-    lazy var simulated = Evnia(simulating: monitor)
+    let monitor: SimulatedMonitor
+    let simulated: Evnia
     let fault: Fault
     var changes = 0
 
     init(_ fault: Fault) {
         self.fault = fault
+        let monitor = SimulatedMonitor()
+        self.monitor = monitor
+        simulated = Evnia(simulating: monitor)
         state.profile = 31
         if fault == .badBaseline { state.levels[.volume] = 51 }
     }
