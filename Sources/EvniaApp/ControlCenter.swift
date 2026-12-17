@@ -171,7 +171,6 @@ private struct DetailContent: View {
     let page: DetailPage
     @State private var data: Readouts?
     @State private var error: (title: String, detail: String)?
-    @State private var saving = false
     @State private var notChanged = false
     @State private var confirmSound = false
 
@@ -190,9 +189,9 @@ private struct DetailContent: View {
                     }
                 }
                 .formStyle(.grouped)
-                .disabled(saving || !model.canStart(.setting))
+                .disabled(!model.canStart(.setting))
                 .overlay(alignment: .topTrailing) {
-                    if saving {
+                    if model.isRunning(.setting) {
                         ProgressView().controlSize(.small).padding()
                     } else if notChanged {
                         Text("Not changed").font(.callout).foregroundStyle(.secondary).padding()
@@ -213,14 +212,14 @@ private struct DetailContent: View {
     }
 
     private func apply(_ change: DetailChange) {
-        guard let data, !saving else { return }
+        guard let data, model.canStart(.setting) else { return }
         let revision = model.revision
-        saving = true
         notChanged = false
         Task {
-            defer { saving = false }
             do {
                 self.data = try await model.change(change, baseline: data, revision: revision)
+                // A second edit in the same frame can be refused by the gate while this one runs.
+                notChanged = false
             } catch OperationFailure.refused(let refusal) {
                 notChanged = true
                 if refusal == .staleBaseline, let fresh = try? await model.details(page) { self.data = fresh }
