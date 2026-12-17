@@ -18,10 +18,12 @@ public enum AmbiglowSpeed: UInt8, CaseIterable, Sendable {
 public enum AmbiglowItem: UInt8, Sendable {
     case mode = 0x19, color = 0x1A, brightness = 0x1C, speed = 0x1D
 
-    // IOAVService supplies the address and host bytes outside the buffer.
     public var getFrame: [UInt8] {
-        let bytes: [UInt8] = [0x84, 0x01, 0xE2, 0xA0, rawValue]
-        return bytes + [bytes.reduce(0x6E ^ 0x51, ^)]
+        DDC.query(code: rawValue, extended: true)
+    }
+
+    func setFrame(_ value: UInt8) -> [UInt8] {
+        DDC.adjustment(code: rawValue, extended: true, to: value)
     }
 
     public func isAvailable(in mode: AmbiglowMode) -> Bool {
@@ -45,7 +47,7 @@ public enum AmbiglowItem: UInt8, Sendable {
     func current(_ bytes: [UInt8]) throws -> UInt8 {
         guard bytes.count == 11,
               bytes.starts(with: [0x6E, 0x88, 0x02, 0, 0xE2, 0, 0, reportedMaximum, 0]),
-              bytes.reduce(0x50, ^) == 0
+              DDC.checksumMatches(bytes)
         else { throw AmbiglowSnapshot.Failure.invalid(self) }
         return bytes[9]
     }

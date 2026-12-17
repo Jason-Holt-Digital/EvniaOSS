@@ -23,11 +23,7 @@ private func sample(_ item: Item, _ value: UInt16, _ max: UInt16) -> Reading {
 
 private func light(mode: UInt8 = 6, color: UInt8 = 6, brightness: UInt8 = 2,
                    speed: UInt8 = 0) throws -> AmbiglowSnapshot {
-    func pair(_ value: UInt8, _ max: UInt8) -> [UInt8] {
-        let reply: [UInt8] = [0x6E,0x88,2,0,0xE2,0,0,max,0,value]
-        return reply + [reply.reduce(0x50, ^)]
-    }
-    let m = pair(mode, 5), c = pair(color, 13), b = pair(brightness, 2), s = pair(speed, 2)
+    let m = reply(mode, max: 5), c = reply(color, max: 13), b = reply(brightness, max: 2), s = reply(speed, max: 2)
     let replies: [[UInt8]] = switch mode {
     case 0: [m,m]
     case 1: [m,b,m,b]
@@ -119,20 +115,11 @@ private func light(mode: UInt8 = 6, color: UInt8 = 6, brightness: UInt8 = 2,
     }
 }
 
-private func proof(_ probe: LightingChange.Probe, mode: AmbiglowMode) -> [UInt8] {
-    let bytes: [UInt8] = switch probe {
-    case .brightness: [0x6E,0x88,2,0,0x10,0,0,100,0,100]
-    case .volume: [0x6E,0x88,2,0,0x62,0,0,100,0,50]
-    case .mode: [0x6E,0x88,2,0,0xE2,0,0,5,0,mode.rawValue]
-    }
-    return bytes + [bytes.reduce(0x50, ^)]
-}
-
 @Test func staticTransitionRejectsStaleMarkersWithoutRecovery() throws {
     let active = try light(mode: 7), requested = try light()
     let before: [LightingChange.Probe] = [.brightness, .mode, .volume, .mode, .brightness]
     let after: [LightingChange.Probe] = [.volume, .mode, .brightness, .mode, .volume]
-    let packets = before.map { proof($0, mode: .staticMode) } + after.map { proof($0, mode: .starryNight) }
+    let packets = before.map { marker($0, mode: .staticMode) } + after.map { marker($0, mode: .starryNight) }
     for lag in 0...2 {
         for at in packets.indices {
             var received: [LightingChange.Probe] = []
@@ -166,7 +153,7 @@ private func proof(_ probe: LightingChange.Probe, mode: AmbiglowMode) -> [UInt8]
     var actual = original
     var sent: [[UInt8]] = []
     let result = try LightingChange.effect(.colorShift).perform(baseline: original, read: { actual }, validate: {},
-                                                              probe: { proof($0, mode: actual.mode) }) {
+                                                              probe: { marker($0, mode: actual.mode) }) {
         sent.append($0)
         actual = other
     }
@@ -174,7 +161,7 @@ private func proof(_ probe: LightingChange.Probe, mode: AmbiglowMode) -> [UInt8]
     #expect(LightingChange.effect(.off).allowed(on: other))
     #expect(LightingChange.brightness(.bright).allowed(on: other))
     let returned = try LightingChange.effect(.starryNight).perform(baseline: other, read: { actual }, validate: {},
-                                                                  probe: { proof($0, mode: actual.mode) }) {
+                                                                  probe: { marker($0, mode: actual.mode) }) {
         sent.append($0)
         actual = original
     }
@@ -198,7 +185,7 @@ private func proof(_ probe: LightingChange.Probe, mode: AmbiglowMode) -> [UInt8]
             var actual = baseline
             var sent: [[UInt8]] = []
             let result = try LightingChange.effect(destination).perform(
-                baseline: baseline, read: { actual }, validate: {}, probe: { proof($0, mode: actual.mode) }
+                baseline: baseline, read: { actual }, validate: {}, probe: { marker($0, mode: actual.mode) }
             ) {
                 sent.append($0)
                 actual = try light(mode: destination.rawValue)
