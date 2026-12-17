@@ -3,7 +3,8 @@ package enum MonitorOperation: CaseIterable, Hashable, Sendable {
 }
 
 package enum ChangeSubject: Hashable, Sendable {
-    case level(Level), profile, lighting
+    case level(Level)
+    case profile, lighting
 }
 
 /// What the app says about a ChangeSubject after its last Operation failed.

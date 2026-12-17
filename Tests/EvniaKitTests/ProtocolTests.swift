@@ -1,4 +1,5 @@
 import Testing
+
 @testable import EvniaKit
 
 @Test func outboundFrames() {
@@ -40,12 +41,15 @@ func rejectsMalformedReplies(index: Int) {
 }
 
 @Test func uniqueDisplayRequired() throws {
-    let target = Display(name: "34M2C5601QA", manufacturer: "PHL", vendor: 0x410C,
-                         product: 0xC461, edid: "simulated", port: 1)
-    let other = Display(name: "34M2C5601QA", manufacturer: "PHL", vendor: 0x410C,
-                        product: 0xC462, edid: "simulated", port: 2)
-    let wrong = Display(name: "Other", manufacturer: "PHL", vendor: 0x410C,
-                        product: 0xC461, edid: "simulated", port: 3)
+    let target = Display(
+        name: "34M2C5601QA", manufacturer: "PHL", vendor: 0x410C,
+        product: 0xC461, edid: "simulated", port: 1)
+    let other = Display(
+        name: "34M2C5601QA", manufacturer: "PHL", vendor: 0x410C,
+        product: 0xC462, edid: "simulated", port: 2)
+    let wrong = Display(
+        name: "Other", manufacturer: "PHL", vendor: 0x410C,
+        product: 0xC461, edid: "simulated", port: 3)
     #expect(try Display.unique([other, target]) == target)
     #expect(throws: MonitorError.targetMissing) { try Display.unique([other]) }
     #expect(throws: MonitorError.targetMissing) { try Display.unique([wrong]) }

@@ -1,4 +1,5 @@
 import Testing
+
 @testable import EvniaKit
 
 private let catalogue = Set(Feature.allCases.map(\.rawValue) + Item.allCases.filter { !$0.extended }.map(\.code))
@@ -38,7 +39,8 @@ private func expectReadOnly(_ frame: [UInt8]) {
 }
 
 @Test func everyReportRequestIsAGetOrCapabilitiesRequest() {
-    let requests = (0...255).map { ReportRequest.standard(UInt8($0)) } + (0...255).map { ReportRequest.philips(UInt8($0)) }
+    let requests =
+        (0...255).map { ReportRequest.standard(UInt8($0)) } + (0...255).map { ReportRequest.philips(UInt8($0)) }
         + [0, 32, 0x1234, 0xFFFF].map { ReportRequest.capabilities(offset: $0) }
     for request in requests {
         let frame = request.frame
@@ -49,8 +51,10 @@ private func expectReadOnly(_ frame: [UInt8]) {
 
 @Test func reportReadsOnlyAppCodesAndOnlyFromPhilipsDisplays() async throws {
     let monitor = SimulatedMonitor()
-    monitor.surveyedDisplays = [SurveyedDisplay(display: SimulatedMonitor.target.display, proxyID: 0),
-                                otherBrand, otherEvnia, noService]
+    monitor.surveyedDisplays = [
+        SurveyedDisplay(display: SimulatedMonitor.target.display, proxyID: 0),
+        otherBrand, otherEvnia, noService,
+    ]
     let report = try await Evnia(simulating: monitor).report()
 
     #expect(monitor.sets.isEmpty)
@@ -63,8 +67,11 @@ private func expectReadOnly(_ frame: [UInt8]) {
     #expect(monitor.steps.filter { if case .open = $0 { true } else { false } }.count == 2)
     #expect(monitor.transcript.filter { $0 == "survey" }.count == 2)
 
-    #expect(report.entries.map(\.display) == [SimulatedMonitor.target.display, otherBrand.display,
-                                             otherEvnia.display, noService.display])
+    #expect(
+        report.entries.map(\.display) == [
+            SimulatedMonitor.target.display, otherBrand.display,
+            otherEvnia.display, noService.display,
+        ])
     guard case .read(let readings) = report.entries[0].access else {
         Issue.record("The supported Monitor was not read")
         return

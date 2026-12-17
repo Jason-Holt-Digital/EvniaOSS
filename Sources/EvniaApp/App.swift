@@ -47,11 +47,14 @@ final class MenuApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         #endif
         let preview = fixture || args.contains("--preview-live")
         if preview {
-            model = PanelModel(device: PreviewDevice(offline: args.contains("--offline"), live: !fixture,
-                                                    noLighting: args.contains("--no-lighting")))
+            model = PanelModel(
+                device: PreviewDevice(
+                    offline: args.contains("--offline"), live: !fixture,
+                    noLighting: args.contains("--no-lighting")))
         }
-        let settings = KeySettings(model: model, defaults: preview ? nil : .standard,
-                                   system: preview ? .preview : .live)
+        let settings = KeySettings(
+            model: model, defaults: preview ? nil : .standard,
+            system: preview ? .preview : .live)
         updates = args.contains("--updates") ? AppUpdates() : nil
         #else
         let fixture = false
@@ -77,7 +80,8 @@ final class MenuApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         #if DEBUG
         panel?.appearance = NSApp.appearance
         #endif
-        NotificationCenter.default.addObserver(self, selector: #selector(recheck),
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(recheck),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         let center = NSWorkspace.shared.notificationCenter
         for event in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
@@ -99,8 +103,9 @@ final class MenuApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 } else if fixture && args.contains("--test-window") {
                     // The Menu panel closes when it resigns key. Host the same controls in a titled
                     // test panel for background accessibility checks, never with live DDC.
-                    let window = NSPanel(contentRect: .zero, styleMask: [.titled, .nonactivatingPanel],
-                                         backing: .buffered, defer: false)
+                    let window = NSPanel(
+                        contentRect: .zero, styleMask: [.titled, .nonactivatingPanel],
+                        backing: .buffered, defer: false)
                     window.title = "Simulated Evnia"
                     window.contentViewController = NSHostingController(rootView: root)
                     window.center()
@@ -284,8 +289,10 @@ private actor PreviewDevice: PanelDevice {
         return try await device.apply(change, baseline: baseline, on: snapshot)
     }
 
-    func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot,
-                 on snapshot: PanelSnapshot) async throws -> AmbiglowSnapshot {
+    func setRear(
+        _ change: LightingChange, baseline: AmbiglowSnapshot,
+        on snapshot: PanelSnapshot
+    ) async throws -> AmbiglowSnapshot {
         guard supportsLightingEdits else { throw MonitorError.unsupported }
         return try await device.setRear(change, baseline: baseline, on: snapshot)
     }

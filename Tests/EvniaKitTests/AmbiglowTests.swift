@@ -1,13 +1,18 @@
 import Synchronization
 import Testing
+
 @testable import EvniaKit
 
-private let effectCode: UInt32 = 0xE2A019, colorCode: UInt32 = 0xE2A01A
-private let rearCode: UInt32 = 0xE2A01C, speedCode: UInt32 = 0xE2A01D
+private let effectCode: UInt32 = 0xE2A019
+private let colorCode: UInt32 = 0xE2A01A
+private let rearCode: UInt32 = 0xE2A01C
+private let speedCode: UInt32 = 0xE2A01D
 
 /// A Simulated monitor showing one Effect with the given stored settings.
-private func monitor(_ effect: AmbiglowMode = .starryNight, color: AmbiglowColor = .blue,
-                     brightness: AmbiglowBrightness = .brightest, speed: AmbiglowSpeed = .low) -> SimulatedMonitor {
+private func monitor(
+    _ effect: AmbiglowMode = .starryNight, color: AmbiglowColor = .blue,
+    brightness: AmbiglowBrightness = .brightest, speed: AmbiglowSpeed = .low
+) -> SimulatedMonitor {
     let monitor = SimulatedMonitor()
     monitor[code: effectCode]?.current = UInt16(effect.rawValue)
     monitor[code: colorCode]?.current = UInt16(color.rawValue)
@@ -83,7 +88,12 @@ private let strayReply = SimulatedMonitor.reply(to: effectCode, echo: 0xE2, sett
 
 private final class Counter: Sendable {
     private let value = Mutex(0)
-    func next() -> Int { value.withLock { $0 += 1; return $0 } }
+    func next() -> Int {
+        value.withLock {
+            $0 += 1
+            return $0
+        }
+    }
 }
 
 /// Leaves `lag` stray replies so the read at `index` (0-based, within the next Change) and every
@@ -101,8 +111,10 @@ private func leaveStrayReplies(_ monitor: SimulatedMonitor, atRead index: Int, l
 }
 
 /// Runs `action` once, the first time the monitor sees a write of `frame`.
-private func onFirstWrite(of frame: [UInt8], _ monitor: SimulatedMonitor,
-                          _ action: @escaping @Sendable (SimulatedMonitor) -> Void) {
+private func onFirstWrite(
+    of frame: [UInt8], _ monitor: SimulatedMonitor,
+    _ action: @escaping @Sendable (SimulatedMonitor) -> Void
+) {
     let seen = Counter()
     monitor.onStep = { [weak monitor] step in
         guard case .write(let written, _) = step, written == frame, seen.next() == 1, let monitor else { return }
@@ -184,10 +196,11 @@ func setThatReportsAnErrorIsUnconfirmedAndNotRetried(outcome: SimulatedMonitor.F
         bench.monitor.failNextSets(outcome)
         #expect(await bench.failure(of: change) == .unconfirmed(.transport(-1)))
         #expect(bench.monitor.sets.count == 1)
-        let changed: Bool = switch change {
-        case .color: bench.monitor[code: colorCode]?.current == UInt16(AmbiglowColor.azure.rawValue)
-        default: bench.monitor[code: effectCode]?.current == UInt16(AmbiglowMode.colorShift.rawValue)
-        }
+        let changed: Bool =
+            switch change {
+            case .color: bench.monitor[code: colorCode]?.current == UInt16(AmbiglowColor.azure.rawValue)
+            default: bench.monitor[code: effectCode]?.current == UInt16(AmbiglowMode.colorShift.rawValue)
+            }
         #expect(changed == (outcome == .reached))
     }
 }
@@ -242,8 +255,11 @@ func setThatReportsAnErrorIsUnconfirmedAndNotRetried(outcome: SimulatedMonitor.F
 @Test func catalogueMatchesTheMonitor() {
     #expect(LightingChange.effects.map(\.rawValue) == [1, 3, 4, 5, 6, 7])
     #expect(AmbiglowMode(rawValue: 2) == nil)
-    #expect(AmbiglowColor.allCases == [.rainbow, .white, .red, .rose, .magenta, .violet, .blue, .azure,
-                                       .cyan, .aqua, .green, .pear, .yellow, .orange])
+    #expect(
+        AmbiglowColor.allCases == [
+            .rainbow, .white, .red, .rose, .magenta, .violet, .blue, .azure,
+            .cyan, .aqua, .green, .pear, .yellow, .orange,
+        ])
     #expect(AmbiglowBrightness.allCases == [.bright, .brighter, .brightest])
     #expect(AmbiglowSpeed.allCases == [.low, .normal, .high])
 }
@@ -261,8 +277,10 @@ func everyEffectChangeSendsOneEffectFrame(from effect: AmbiglowMode) async throw
 
 @Test(arguments: AmbiglowMode.allCases)
 func parameterChangesSendExactFramesOnlyWhereTheEffectUsesThem(effect: AmbiglowMode) async throws {
-    func check(_ change: LightingChange, frame suffix: [UInt8], from setup: SimulatedMonitor,
-               active: Bool) async throws {
+    func check(
+        _ change: LightingChange, frame suffix: [UInt8], from setup: SimulatedMonitor,
+        active: Bool
+    ) async throws {
         let bench = try await Bench(setup)
         if active {
             _ = try await bench.apply(change)
@@ -275,20 +293,23 @@ func parameterChangesSendExactFramesOnlyWhereTheEffectUsesThem(effect: AmbiglowM
     }
     for color in AmbiglowColor.allCases {
         let raw = color.rawValue
-        try await check(.color(color), frame: [0x1A, 0, raw, 0xE2 ^ raw],
-                        from: monitor(effect, color: raw == 0 ? .white : .rainbow),
-                        active: AmbiglowItem.color.isAvailable(in: effect))
+        try await check(
+            .color(color), frame: [0x1A, 0, raw, 0xE2 ^ raw],
+            from: monitor(effect, color: raw == 0 ? .white : .rainbow),
+            active: AmbiglowItem.color.isAvailable(in: effect))
     }
     for level in AmbiglowBrightness.allCases {
         let raw = level.rawValue
-        try await check(.brightness(level), frame: [0x1C, 0, raw, 0xE4 ^ raw],
-                        from: monitor(effect, brightness: raw == 0 ? .brighter : .bright),
-                        active: AmbiglowItem.brightness.isAvailable(in: effect))
+        try await check(
+            .brightness(level), frame: [0x1C, 0, raw, 0xE4 ^ raw],
+            from: monitor(effect, brightness: raw == 0 ? .brighter : .bright),
+            active: AmbiglowItem.brightness.isAvailable(in: effect))
     }
     for speed in AmbiglowSpeed.allCases {
         let raw = speed.rawValue
-        try await check(.speed(speed), frame: [0x1D, 0, raw, 0xE5 ^ raw],
-                        from: monitor(effect, speed: raw == 0 ? .normal : .low),
-                        active: AmbiglowItem.speed.isAvailable(in: effect))
+        try await check(
+            .speed(speed), frame: [0x1D, 0, raw, 0xE5 ^ raw],
+            from: monitor(effect, speed: raw == 0 ? .normal : .low),
+            active: AmbiglowItem.speed.isAvailable(in: effect))
     }
 }

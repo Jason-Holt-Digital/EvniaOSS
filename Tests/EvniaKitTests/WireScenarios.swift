@@ -1,4 +1,5 @@
 import Testing
+
 @testable import EvniaKit
 
 /// What a wire-log scenario can touch: the actor under test and the simulated monitor behind it.
@@ -14,8 +15,10 @@ struct WireScenario: Sendable, CustomTestStringConvertible {
 
     var testDescription: String { name }
 
-    init(_ name: String, prepare: @escaping @Sendable (SimulatedMonitor) -> Void = { _ in },
-         run: @escaping @Sendable (WireBench, PanelSnapshot) async throws -> Void) {
+    init(
+        _ name: String, prepare: @escaping @Sendable (SimulatedMonitor) -> Void = { _ in },
+        run: @escaping @Sendable (WireBench, PanelSnapshot) async throws -> Void
+    ) {
         self.name = name
         self.prepare = prepare
         self.run = run
@@ -31,9 +34,11 @@ struct WireScenario: Sendable, CustomTestStringConvertible {
         WireScenario("contrast to 40") { bench, panel in _ = try await bench.evnia.change(.contrast, by: .absolute(40), on: panel) },
         WireScenario("brightness down 5") { bench, panel in _ = try await bench.evnia.change(.brightness, by: .delta(-5), on: panel) },
         WireScenario("volume to 30") { bench, panel in _ = try await bench.evnia.change(.volume, by: .absolute(30), on: panel) },
-        WireScenario("brightness refused under Smart MBR", prepare: { $0[code: 0xE2A002]?.current = 5 }) { bench, panel in
-            _ = try await bench.evnia.change(.brightness, by: .absolute(60), on: panel)
-        },
+        WireScenario(
+            "brightness refused under Smart MBR",
+            prepare: { $0[code: 0xE2A002]?.current = 5 },
+            run: { bench, panel in _ = try await bench.evnia.change(.brightness, by: .absolute(60), on: panel) }
+        ),
         WireScenario("SmartImage to Standard") { bench, panel in _ = try await bench.evnia.selectProfile(0, on: panel) },
         WireScenario("mute") { bench, panel in
             let baseline = try await bench.evnia.details(.audio, on: panel)

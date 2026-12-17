@@ -4,24 +4,35 @@ import OSLog
 private let lightLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "EvniaKit", category: "ambiglow")
 
 public enum AmbiglowMode: UInt8, CaseIterable, Sendable {
-    case off = 0, followVideo = 1, colorShift = 3, colorWave = 4
-    case colorBreathing = 5, starryNight = 6, staticMode = 7
+    case off = 0
+    case followVideo = 1
+    case colorShift = 3
+    case colorWave = 4
+    case colorBreathing = 5
+    case starryNight = 6
+    case staticMode = 7
 }
 
 public enum AmbiglowColor: UInt8, CaseIterable, Sendable {
-    case rainbow = 0, white, red, rose, magenta, violet, blue, azure, cyan, aqua, green, pear, yellow, orange
+    case rainbow = 0
+    case white, red, rose, magenta, violet, blue, azure, cyan, aqua, green, pear, yellow, orange
 }
 
 public enum AmbiglowBrightness: UInt8, CaseIterable, Sendable {
-    case bright = 0, brighter, brightest
+    case bright = 0
+    case brighter, brightest
 }
 
 public enum AmbiglowSpeed: UInt8, CaseIterable, Sendable {
-    case low = 0, normal, high
+    case low = 0
+    case normal, high
 }
 
 public enum AmbiglowItem: UInt8, CaseIterable, Sendable {
-    case mode = 0x19, color = 0x1A, brightness = 0x1C, speed = 0x1D
+    case mode = 0x19
+    case color = 0x1A
+    case brightness = 0x1C
+    case speed = 0x1D
 
     public var getFrame: [UInt8] {
         DDC.query(code: rawValue, extended: true)
@@ -51,8 +62,8 @@ public enum AmbiglowItem: UInt8, CaseIterable, Sendable {
 
     func current(_ bytes: [UInt8]) throws -> UInt8 {
         guard bytes.count == 11,
-              bytes.starts(with: [0x6E, 0x88, 0x02, 0, 0xE2, 0, 0, reportedMaximum, 0]),
-              DDC.checksumMatches(bytes)
+            bytes.starts(with: [0x6E, 0x88, 0x02, 0, 0xE2, 0, 0, reportedMaximum, 0]),
+            DDC.checksumMatches(bytes)
         else { throw AmbiglowSnapshot.Failure.invalid(self) }
         return bytes[9]
     }
@@ -74,7 +85,10 @@ public struct AmbiglowSnapshot: Equatable, Sendable {
     #endif
 
     public enum Failure: Error, Equatable {
-        case incomplete, invalid(AmbiglowItem), unstable(AmbiglowItem), unknownValue
+        case incomplete
+        case invalid(AmbiglowItem)
+        case unstable(AmbiglowItem)
+        case unknownValue
     }
 
     // Bright and Low can both reply 0/2. Keep those responses apart, even between passes.
@@ -110,8 +124,8 @@ public struct AmbiglowSnapshot: Equatable, Sendable {
         brightness = values[.brightness].flatMap(AmbiglowBrightness.init)
         speed = values[.speed].flatMap(AmbiglowSpeed.init)
         guard (color != nil) == AmbiglowItem.color.isAvailable(in: mode),
-              (brightness != nil) == AmbiglowItem.brightness.isAvailable(in: mode),
-              (speed != nil) == AmbiglowItem.speed.isAvailable(in: mode)
+            (brightness != nil) == AmbiglowItem.brightness.isAvailable(in: mode),
+            (speed != nil) == AmbiglowItem.speed.isAvailable(in: mode)
         else { throw Failure.unknownValue }
     }
 }
@@ -183,10 +197,11 @@ struct Ambiglow {
         try monitor.validate()
         try Task.checkCancellation()
         if change.matches(baseline, baseline: baseline) { return baseline }
-        let settle: Duration = switch change {
-        case .effect: .milliseconds(1800)
-        case .brightness, .color, .speed: .milliseconds(200)
-        }
+        let settle: Duration =
+            switch change {
+            case .effect: .milliseconds(1800)
+            case .brightness, .color, .speed: .milliseconds(200)
+            }
         lightLog.notice("send \(hex(change.setFrame), privacy: .public)")
         try monitor.send(change.setFrame, settle: settle)
         if case .effect(let effect) = change { try effectConfirmation(effect, afterSet: true) }
@@ -202,12 +217,17 @@ struct Ambiglow {
         do { return try read() } catch is AmbiglowSnapshot.Failure { throw MonitorError.invalidReply }
     }
 
-    private enum EffectConfirmationRead { case marker(Feature), effect }
+    private enum EffectConfirmationRead {
+        case marker(Feature)
+        case effect
+    }
 
     private func effectConfirmation(_ effect: AmbiglowMode, afterSet: Bool) throws {
         // Alternating Marker reads make one- and two-reply lags visible across identical Effect reads.
-        let steps: [EffectConfirmationRead] = afterSet ? [.marker(.volume), .effect, .marker(.brightness), .effect, .marker(.volume)]
-                                     : [.marker(.brightness), .effect, .marker(.volume), .effect, .marker(.brightness)]
+        let steps: [EffectConfirmationRead] =
+            afterSet
+            ? [.marker(.volume), .effect, .marker(.brightness), .effect, .marker(.volume)]
+            : [.marker(.brightness), .effect, .marker(.volume), .effect, .marker(.brightness)]
         for step in steps {
             try Task.checkCancellation()
             try monitor.validate()

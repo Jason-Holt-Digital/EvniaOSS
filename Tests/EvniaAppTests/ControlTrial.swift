@@ -76,8 +76,7 @@ private actor Pinned: PanelDevice {
 
     private func checked<T: Sendable>(_ operation: () async throws -> T) async throws -> T {
         guard !lost else { throw MonitorError.connectionChanged }
-        do { return try await operation() }
-        catch {
+        do { return try await operation() } catch {
             if case .disconnected = OperationFailure(error) { lost = true }
             throw error
         }
@@ -113,8 +112,10 @@ private actor Pinned: PanelDevice {
         throw MonitorError.unsupported
     }
 
-    func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot,
-                 on snapshot: PanelSnapshot) async throws -> AmbiglowSnapshot {
+    func setRear(
+        _ change: LightingChange, baseline: AmbiglowSnapshot,
+        on snapshot: PanelSnapshot
+    ) async throws -> AmbiglowSnapshot {
         throw MonitorError.unsupported
     }
 }
@@ -137,7 +138,7 @@ private final class Check {
         let brightness = try await model.freshBrightness()
         let data = try await model.details(trial.page)
         guard let snapshot = model.snapshot, let contrast = snapshot.levels[.contrast],
-              let volume = snapshot.levels[.volume], let profile = snapshot.profile, let input = snapshot.input
+            let volume = snapshot.levels[.volume], let profile = snapshot.profile, let input = snapshot.input
         else { throw MonitorError.invalidReply }
         let values = [brightness, contrast, volume, profile, Int(input)] + trial.items.compactMap { data[$0] }
         lines.append("\(phase): \(values)")
@@ -169,15 +170,20 @@ private final class Check {
     }
 
     func run() async -> Outcome {
-        let original = trial.expected(temporary: false), changed = trial.expected(temporary: true)
+        let original = trial.expected(temporary: false)
+        let changed = trial.expected(temporary: true)
         let baseline: Readouts
         do {
             let first = try await sample("baseline 1")
             let second = try await sample("baseline 2")
             guard first.0 == original, second.0 == original, first.1.values == second.1.values,
-                  !cancelled(), !Task.isCancelled else { return .before }
+                !cancelled(), !Task.isCancelled
+            else { return .before }
             baseline = second.1
-        } catch { lines.append("Baseline refused: \(error)"); return .before }
+        } catch {
+            lines.append("Baseline refused: \(error)")
+            return .before
+        }
         var clean = true
         var temporary: Readouts?
         do {
@@ -200,8 +206,7 @@ private final class Check {
                     if state.0 == changed { temporary = state.1 }
                 }
                 if let temporary {
-                    do { try await send(temporary: false, baseline: temporary) }
-                    catch {
+                    do { try await send(temporary: false, baseline: temporary) } catch {
                         clean = false
                         lines.append("Restore acknowledgement uncertain: \(error)")
                     }
@@ -209,7 +214,7 @@ private final class Check {
                 let first = try await sample("restored 1")
                 let second = try await sample("restored 2")
                 guard first.0 == original, second.0 == original,
-                      first.1.values == baseline.values, second.1.values == baseline.values
+                    first.1.values == baseline.values, second.1.values == baseline.values
                 else { throw MonitorError.restoreUnconfirmed }
                 return clean && !cancelled() ? .passed : .recovered
             } catch {
@@ -224,8 +229,9 @@ private final class Check {
 @MainActor @Test func authorizedDeviceCheck() async throws {
     let selection = ProcessInfo.processInfo.environment["EVNIA_SINGLE_TRIAL"] ?? ""
     guard let trial = Trial(rawValue: selection), watchForInterruption() else { throw MonitorError.unsafeBaseline }
-    let lock = open("/tmp/evnia-phlc461-rear-brightness.lock",
-                    O_RDWR | O_CREAT | O_NOFOLLOW | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
+    let lock = open(
+        "/tmp/evnia-phlc461-rear-brightness.lock",
+        O_RDWR | O_CREAT | O_NOFOLLOW | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
     guard lock >= 0 else { throw MonitorError.busy }
     defer { close(lock) }
     let device = Evnia.shared
@@ -297,8 +303,10 @@ private actor Fixture: PanelDevice {
         throw MonitorError.unsupported
     }
 
-    func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot,
-                 on snapshot: PanelSnapshot) async throws -> AmbiglowSnapshot {
+    func setRear(
+        _ change: LightingChange, baseline: AmbiglowSnapshot,
+        on snapshot: PanelSnapshot
+    ) async throws -> AmbiglowSnapshot {
         throw MonitorError.unsupported
     }
 }
@@ -312,12 +320,13 @@ private func controlRecovery(_ trial: Trial, _ fault: Fixture.Fault) async {
     defer { if trial == .brightness { EvniaBrightnessActions.registered = nil } }
     #endif
     let result = await check.run()
-    let expected: Check.Outcome = switch fault {
-    case .none: .passed
-    case .badBaseline: .before
-    case .disconnect, .ignoredRestore: .unconfirmed
-    case .uncertain, .cancelled: .recovered
-    }
+    let expected: Check.Outcome =
+        switch fault {
+        case .none: .passed
+        case .badBaseline: .before
+        case .disconnect, .ignoredRestore: .unconfirmed
+        case .uncertain, .cancelled: .recovered
+        }
     #expect(result == expected)
     #expect(await device.changes == (fault == .badBaseline ? 0 : fault == .disconnect ? 1 : 2))
 }

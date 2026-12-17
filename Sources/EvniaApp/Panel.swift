@@ -1,5 +1,5 @@
-import SwiftUI
 import EvniaKit
+import SwiftUI
 
 struct Panel: View {
     let model: PanelModel
@@ -60,12 +60,14 @@ struct Panel: View {
         .frame(width: 344)
         .fixedSize(horizontal: false, vertical: true)
         .background {
-            if opaque { Color(nsColor: .windowBackgroundColor) }
-            else {
+            if opaque {
+                Color(nsColor: .windowBackgroundColor)
+            } else {
                 Rectangle().fill(.thickMaterial)
                 if model.snapshot != nil {
-                    RadialGradient(colors: [.indigo.opacity(0.13), .clear], center: .topLeading,
-                                   startRadius: 0, endRadius: 275)
+                    RadialGradient(
+                        colors: [.indigo.opacity(0.13), .clear], center: .topLeading,
+                        startRadius: 0, endRadius: 275)
                 }
             }
         }
@@ -114,13 +116,15 @@ struct Panel: View {
                         .font(hero ? .system(size: 20, weight: .semibold, design: .rounded) : .body.weight(.medium))
                         .foregroundStyle(hero ? .primary : .secondary).monospacedDigit()
                 }.accessibilityHidden(true)
-                Slider(value: Binding(get: { Double(value) }, set: { model.set(level, to: Int($0.rounded())) }),
-                       in: 0...100) { Text(title) }
-                    .labelsHidden()
-                    .accessibilityValue(model.notChanged(.level(level)) ? "\(value) percent, not changed" : "\(value) percent")
-                    .controlSize(hero ? .extraLarge : .large)
-                    .tint(.accentColor)
-                    .disabled(!model.canStart(.level))
+                Slider(
+                    value: Binding(get: { Double(value) }, set: { model.set(level, to: Int($0.rounded())) }),
+                    in: 0...100
+                ) { Text(title) }
+                .labelsHidden()
+                .accessibilityValue(model.notChanged(.level(level)) ? "\(value) percent, not changed" : "\(value) percent")
+                .controlSize(hero ? .extraLarge : .large)
+                .tint(.accentColor)
+                .disabled(!model.canStart(.level))
             }
         } else {
             unavailable(title, level: level)
@@ -163,11 +167,14 @@ struct SmartImageMenu: View {
                 Text("Applying…")
             }.frame(minHeight: 34)
         } else if let current, Item.sdrProfiles[current] != nil, current == model.snapshot?.profile,
-                  model.notice(.profile) != .couldNotConfirm {
+            model.notice(.profile) != .couldNotConfirm
+        {
             let revision = model.revision
-            DisplayMenu(title: "SmartImage", current: current, options: Item.sdrProfiles.keys.sorted(),
-                        symbol: compact ? "photo.on.rectangle" : nil,
-                        label: { Item.sdrProfiles[$0] ?? "Unavailable" }) {
+            DisplayMenu(
+                title: "SmartImage", current: current, options: Item.sdrProfiles.keys.sorted(),
+                symbol: compact ? "photo.on.rectangle" : nil,
+                label: { Item.sdrProfiles[$0] ?? "Unavailable" }
+            ) {
                 model.selectProfile($0, from: current, revision: revision)
             }
             .disabled(!model.canSelectProfile)
@@ -198,12 +205,18 @@ struct MonitorGlyph: View {
                 .frame(width: 58, height: 27)
                 .overlay {
                     if online {
-                        MeshGradient(width: 3, height: 3, points: [
-                            [0,0], [0.5,0], [1,0],
-                            [0,0.8], [0.55,0.44], [1,0.18],
-                            [0,1], [0.5,1], [1,1]
-                        ], colors: [.indigo, .purple, .pink, .cyan, .blue, .orange,
-                                    .blue, .indigo, .purple])
+                        MeshGradient(
+                            width: 3, height: 3,
+                            points: [
+                                [0, 0], [0.5, 0], [1, 0],
+                                [0, 0.8], [0.55, 0.44], [1, 0.18],
+                                [0, 1], [0.5, 1], [1, 1],
+                            ],
+                            colors: [
+                                .indigo, .purple, .pink, .cyan, .blue, .orange,
+                                .blue, .indigo, .purple,
+                            ]
+                        )
                         .clipShape(.rect(cornerRadius: 2.5)).padding(2)
                     }
                 }

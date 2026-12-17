@@ -41,7 +41,10 @@ package enum Refusal: Error, Equatable {
     case unreadable(MonitorError)
 
     init(_ reason: MonitorError) {
-        if reason.disconnects { self = .disconnected(reason); return }
+        if reason.disconnects {
+            self = .disconnected(reason)
+            return
+        }
         switch reason {
         case .outOfRange: self = .outOfRange
         case .unsupported: self = .unsupported

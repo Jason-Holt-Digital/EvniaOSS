@@ -1,6 +1,6 @@
+import EvniaKit
 import ServiceManagement
 import SwiftUI
-import EvniaKit
 
 @Observable final class LoginItem {
     private(set) var status = SMAppService.mainApp.status
@@ -100,8 +100,9 @@ struct KeyPreferences: View {
                     Label("macOS kept control of the keys", systemImage: "exclamationmark.triangle")
                     Button("Retry") { settings.refresh() }.buttonStyle(.glass)
                 case .active:
-                    Label(ready ? "Ready when Evnia has focus" : "Waiting for Evnia",
-                          systemImage: ready ? "checkmark.circle.fill" : "display")
+                    Label(
+                        ready ? "Ready when Evnia has focus" : "Waiting for Evnia",
+                        systemImage: ready ? "checkmark.circle.fill" : "display")
                     Text("Turn this off to return all brightness keys to macOS. Accessibility permission stays unchanged.")
                         .foregroundStyle(.secondary)
                 }
@@ -116,8 +117,10 @@ struct KeyPreferences: View {
                         .toggleStyle(.switch).labelsHidden()
                 }
                 if login.status == .requiresApproval {
-                    Text("Allow \(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "this app") in System Settings → General → Login Items.")
-                        .font(.callout).foregroundStyle(.secondary)
+                    Text(
+                        "Allow \(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "this app") in System Settings → General → Login Items."
+                    )
+                    .font(.callout).foregroundStyle(.secondary)
                 } else if let problem = login.problem {
                     Text(problem).font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

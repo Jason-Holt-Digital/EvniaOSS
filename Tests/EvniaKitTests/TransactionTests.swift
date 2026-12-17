@@ -1,7 +1,8 @@
 import CoreGraphics
 import Foundation
-import os
 import Testing
+import os
+
 @testable import EvniaKit
 
 private let brightnessQuery: [UInt8] = [0x82, 1, 0x10, 0xAC]
@@ -10,8 +11,9 @@ private let dip: [UInt8] = [0x84, 3, 0x10, 0, 95, 0xF7]
 private let original: [UInt8] = [0x84, 3, 0x10, 0, 100, 0xCC]
 
 private let otherMonitor = Target(
-    display: Display(name: "34M2C5601QA", manufacturer: "PHL", vendor: 0x410C, product: 0xC461,
-                     edid: "another", port: 2),
+    display: Display(
+        name: "34M2C5601QA", manufacturer: "PHL", vendor: 0x410C, product: 0xC461,
+        edid: "another", port: 2),
     proxyID: 1, displayID: 0xE71A_0002)
 
 private struct Trigger: Sendable {
@@ -25,7 +27,10 @@ private func on(_ monitor: SimulatedMonitor, _ triggers: Trigger...) {
     let seen = OSAllocatedUnfairLock(initialState: [[UInt8]: Int]())
     monitor.onStep = { step in
         guard case .write(let frame, _) = step else { return }
-        let count = seen.withLock { $0[frame, default: 0] += 1; return $0[frame, default: 0] }
+        let count = seen.withLock {
+            $0[frame, default: 0] += 1
+            return $0[frame, default: 0]
+        }
         for trigger in triggers where trigger.frame == frame && trigger.number == count { trigger.action() }
     }
 }
@@ -108,8 +113,11 @@ func refusesUnstableOrUnexpectedOriginal(unstable: Bool) async {
 @Test(arguments: [false, true])
 func cancellation(afterSend: Bool) async {
     let monitor = SimulatedMonitor()
-    on(monitor, afterSend ? Trigger(frame: dip, number: 1, action: cancelCurrentTask)
-                          : Trigger(frame: brightnessQuery, number: 3, action: cancelCurrentTask))
+    on(
+        monitor,
+        afterSend
+            ? Trigger(frame: dip, number: 1, action: cancelCurrentTask)
+            : Trigger(frame: brightnessQuery, number: 3, action: cancelCurrentTask))
     await #expect(throws: CancellationError.self) { try await verify(monitor).get() }
     #expect(monitor.sets == (afterSend ? [dip, original] : []))
     #expect(brightness(monitor) == 100)
@@ -126,9 +134,11 @@ func cancellation(afterSend: Bool) async {
 @Test(arguments: [false, true])
 func failedDimReadStillRestores(malformed: Bool) async {
     let monitor = SimulatedMonitor()
-    on(monitor, Trigger(frame: dip, number: 1) {
-        if malformed { monitor.corruptNextReply() } else { monitor[code: 0x10]?.current = 100 }
-    })
+    on(
+        monitor,
+        Trigger(frame: dip, number: 1) {
+            if malformed { monitor.corruptNextReply() } else { monitor[code: 0x10]?.current = 100 }
+        })
     await #expect(throws: malformed ? MonitorError.invalidReply : .dimNotConfirmed) { try await verify(monitor).get() }
     #expect(monitor.sets == [dip, original])
     #expect(brightness(monitor) == 100)
@@ -156,9 +166,11 @@ func failedDimReadStillRestores(malformed: Bool) async {
 func failedRecoveryTakesPriority(disconnected: Bool) async {
     let monitor = SimulatedMonitor()
     monitor.failNextSets(.reached)
-    on(monitor, Trigger(frame: dip, number: 1) {
-        if disconnected { monitor.currentTarget = otherMonitor } else { monitor.failNextSets(.lost, count: 2) }
-    })
+    on(
+        monitor,
+        Trigger(frame: dip, number: 1) {
+            if disconnected { monitor.currentTarget = otherMonitor } else { monitor.failNextSets(.lost, count: 2) }
+        })
     await #expect(throws: MonitorError.restoreUnconfirmed) { try await verify(monitor).get() }
     #expect(monitor.sets == (disconnected ? [dip] : [dip, original, original]))
 }

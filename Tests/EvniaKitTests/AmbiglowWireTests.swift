@@ -1,4 +1,5 @@
 import Testing
+
 @testable import EvniaKit
 
 // Ambiglow wire steps through the Simulated monitor: every frame written, plus the Settle wait after a Set.
@@ -14,9 +15,12 @@ private func monitor(_ effect: AmbiglowMode) -> SimulatedMonitor {
     return monitor
 }
 
-private let brightnessMarker = "82 01 10 AC", volumeMarker = "82 01 62 DE"
-private let mode = "84 01 E2 A0 19 E1", color = "84 01 E2 A0 1A E2"
-private let rear = "84 01 E2 A0 1C E4", speed = "84 01 E2 A0 1D E5"
+private let brightnessMarker = "82 01 10 AC"
+private let volumeMarker = "82 01 62 DE"
+private let mode = "84 01 E2 A0 19 E1"
+private let color = "84 01 E2 A0 1A E2"
+private let rear = "84 01 E2 A0 1C E4"
+private let speed = "84 01 E2 A0 1D E5"
 
 private func read(_ effect: AmbiglowMode) -> [String] {
     switch effect {
@@ -57,12 +61,13 @@ func ambiglowChangeWire(from effect: AmbiglowMode, change: LightingChange, set: 
     let baseline = try #require(try await evnia.details(.lighting, on: panel).lighting)
     monitor.forgetSteps()
     let result = try await evnia.setRear(change, baseline: baseline, on: panel)
-    let expected: [String] = switch (change, set) {
-    case (_, nil): read(effect)
-    case (.effect(let destination), let set?):
-        read(effect) + markersBeforeEffect + [set, "wait 1800ms"] + markersAfterEffect + read(destination)
-    case (_, let set?): read(effect) + [set, "wait 200ms"] + read(effect)
-    }
+    let expected: [String] =
+        switch (change, set) {
+        case (_, nil): read(effect)
+        case (.effect(let destination), let set?):
+            read(effect) + markersBeforeEffect + [set, "wait 1800ms"] + markersAfterEffect + read(destination)
+        case (_, let set?): read(effect) + [set, "wait 200ms"] + read(effect)
+        }
     #expect(frames(monitor) == expected)
     #expect(result != baseline || set == nil)
 }

@@ -35,7 +35,8 @@ extension Reading {
 }
 
 package enum Edit: Equatable, Sendable {
-    case absolute(Int), delta(Int)
+    case absolute(Int)
+    case delta(Int)
 
     package func applying(to current: Int) -> Int {
         switch self {
@@ -87,6 +88,8 @@ package protocol PanelDevice: Sendable {
     func change(_ level: Level, by edit: Edit, on snapshot: PanelSnapshot) async throws -> Int
     func details(_ page: DetailPage, on snapshot: PanelSnapshot) async throws -> Readouts
     func apply(_ change: DetailChange, baseline: Readouts, on snapshot: PanelSnapshot) async throws -> Reading
-    func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot,
-                 on snapshot: PanelSnapshot) async throws -> AmbiglowSnapshot
+    func setRear(
+        _ change: LightingChange, baseline: AmbiglowSnapshot,
+        on snapshot: PanelSnapshot
+    ) async throws -> AmbiglowSnapshot
 }

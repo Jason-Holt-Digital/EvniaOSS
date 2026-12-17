@@ -1,18 +1,34 @@
 import Foundation
 
 package enum DetailPage: String, CaseIterable, Sendable {
-    case picture = "Picture", gaming = "Gaming", frame = "SmartFrame", lighting = "Ambiglow"
-    case audio = "Sound", sources = "Input & USB", multi = "MultiView", screen = "Screen"
-    case menus = "On-screen menu", firmware = "About"
+    case picture = "Picture"
+    case gaming = "Gaming"
+    case frame = "SmartFrame"
+    case lighting = "Ambiglow"
+    case audio = "Sound"
+    case sources = "Input & USB"
+    case multi = "MultiView"
+    case screen = "Screen"
+    case menus = "On-screen menu"
+    case firmware = "About"
 
     package var items: [Item] {
         switch self {
-        case .picture: [.profile, .sharpness, .smartContrast, .gamma, .temperature, .colorSpace,
-                        .multiView, .sniper, .mbr]
-        case .gaming: [.profile, .multiView, .adaptiveSync, .mbr, .mbrSync, .response, .lowLag,
-                       .crosshair, .shadows, .sniper, .sniperLocation]
-        case .frame: [.profile, .multiView, .sniper, .frame, .size, .frameBrightness,
-                      .frameContrast, .horizontal, .vertical]
+        case .picture:
+            [
+                .profile, .sharpness, .smartContrast, .gamma, .temperature, .colorSpace,
+                .multiView, .sniper, .mbr,
+            ]
+        case .gaming:
+            [
+                .profile, .multiView, .adaptiveSync, .mbr, .mbrSync, .response, .lowLag,
+                .crosshair, .shadows, .sniper, .sniperLocation,
+            ]
+        case .frame:
+            [
+                .profile, .multiView, .sniper, .frame, .size, .frameBrightness,
+                .frameContrast, .horizontal, .vertical,
+            ]
         case .lighting: []
         case .firmware: [.firmwareLevel, .mccsVersion, .usageHours, .verticalFrequency]
         case .audio: [.mute, .multiView, .audioSource]
@@ -25,16 +41,50 @@ package enum DetailPage: String, CaseIterable, Sendable {
 }
 
 package enum Item: UInt32, CaseIterable, Sendable {
-    case profile = 0xDC, sharpness = 0x87, smartContrast = 0xF0, gamma = 0x72, temperature = 0x14
-    case colorSpace = 0xE2A020, adaptiveSync = 0xE2A040, mbr = 0xE2A002, mbrSync = 0xE2A003
-    case response = 0xEB, lowLag = 0xE2A007, crosshair = 0xE2A004, shadows = 0xE2A044
-    case sniper = 0xE2A006, sniperLocation = 0xE2A025, frame = 0xE2A008, size = 0xE2A009
-    case frameBrightness = 0xE2A00A, frameContrast = 0xE2A00B, horizontal = 0xE2A00C, vertical = 0xE2A00D
-    case mute = 0x8D, audioSource = 0xE0, input = 0x60, automatic = 0xED
-    case usbMode = 0xE2A012, kvm = 0xE2A015, standby = 0xE2A013, multiView = 0xA5, pip = 0xEC
-    case scaling = 0x86, pixelOrbiting = 0x54, scan = 0xDA, menuX = 0xE2A00E, menuY = 0xE2A00F
-    case transparency = 0xE2A010, timeout = 0xE2A011, language = 0xCC, resolutionNotice = 0xE9, led = 0xF2
-    case firmwareLevel = 0xC9, mccsVersion = 0xDF, usageHours = 0xC0, verticalFrequency = 0xAE
+    case profile = 0xDC
+    case sharpness = 0x87
+    case smartContrast = 0xF0
+    case gamma = 0x72
+    case temperature = 0x14
+    case colorSpace = 0xE2A020
+    case adaptiveSync = 0xE2A040
+    case mbr = 0xE2A002
+    case mbrSync = 0xE2A003
+    case response = 0xEB
+    case lowLag = 0xE2A007
+    case crosshair = 0xE2A004
+    case shadows = 0xE2A044
+    case sniper = 0xE2A006
+    case sniperLocation = 0xE2A025
+    case frame = 0xE2A008
+    case size = 0xE2A009
+    case frameBrightness = 0xE2A00A
+    case frameContrast = 0xE2A00B
+    case horizontal = 0xE2A00C
+    case vertical = 0xE2A00D
+    case mute = 0x8D
+    case audioSource = 0xE0
+    case input = 0x60
+    case automatic = 0xED
+    case usbMode = 0xE2A012
+    case kvm = 0xE2A015
+    case standby = 0xE2A013
+    case multiView = 0xA5
+    case pip = 0xEC
+    case scaling = 0x86
+    case pixelOrbiting = 0x54
+    case scan = 0xDA
+    case menuX = 0xE2A00E
+    case menuY = 0xE2A00F
+    case transparency = 0xE2A010
+    case timeout = 0xE2A011
+    case language = 0xCC
+    case resolutionNotice = 0xE9
+    case led = 0xF2
+    case firmwareLevel = 0xC9
+    case mccsVersion = 0xDF
+    case usageHours = 0xC0
+    case verticalFrequency = 0xAE
 
     package var extended: Bool { rawValue > 0xFF }
     var code: UInt8 { UInt8(truncatingIfNeeded: rawValue) }
@@ -49,8 +99,8 @@ package enum Item: UInt32, CaseIterable, Sendable {
         case .sharpness: return max == 10 && value <= 10
         case .smartContrast, .automatic: return value <= 1
         case .gamma: return [0x50, 0x64, 0x78, 0x8C, 0xA0].contains(value)
-        case .temperature: return [2,4,5,6,7,8,10,11].contains(value)
-        case .colorSpace: return max == 1 && [0,2].contains(value)
+        case .temperature: return [2, 4, 5, 6, 7, 8, 10, 11].contains(value)
+        case .colorSpace: return max == 1 && [0, 2].contains(value)
         case .adaptiveSync, .mbrSync, .lowLag, .sniperLocation, .frame, .usbMode, .standby:
             return max == 1 && value <= 1
         case .mbr: return max == 20 && value <= 20
@@ -62,10 +112,11 @@ package enum Item: UInt32, CaseIterable, Sendable {
         case .horizontal, .vertical: return max > 0 && max <= 100 && value <= max
         case .frameBrightness, .frameContrast, .menuX, .menuY:
             return max == 100 && value <= 100
-        case .mute: return max == 2 && [1,2].contains(value)
-        case .audioSource: return [1,2,3,5].contains(value)
-        case .input: return [0x0F,0x11,0x12,0x15].contains(value & 255)
-            && [0,0x21,0x22,0x2F,0x35].contains(value >> 8)
+        case .mute: return max == 2 && [1, 2].contains(value)
+        case .audioSource: return [1, 2, 3, 5].contains(value)
+        case .input:
+            return [0x0F, 0x11, 0x12, 0x15].contains(value & 255)
+                && [0, 0x21, 0x22, 0x2F, 0x35].contains(value >> 8)
         case .multiView: return [0, 0x100, 0x200].contains(value)
         case .pip: return (1...4).contains(value >> 8) && (1...3).contains(value & 255)
         case .scaling: return (0x29...0x2F).contains(value)
@@ -73,7 +124,7 @@ package enum Item: UInt32, CaseIterable, Sendable {
         case .scan, .resolutionNotice: return max == 2 && (value == 0 || value == 2)
         case .transparency: return max == 4 && value <= 4
         case .timeout: return max == 4 && value <= 4
-        case .language: return [1,2,3,4,5,6,7,8,9,10,11,12,13,14,18,20,22,23,26,30,36].contains(value)
+        case .language: return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 18, 20, 22, 23, 26, 30, 36].contains(value)
         case .led: return max == 4 && value <= 4
         case .firmwareLevel, .mccsVersion, .verticalFrequency: return value != 0
         case .usageHours: return true
@@ -82,7 +133,7 @@ package enum Item: UInt32, CaseIterable, Sendable {
 
     package static let sdrProfiles: [Int: String] = [
         0: "Standard", 1: "FPS", 3: "Movie", 4: "Game 1", 5: "Game 2", 6: "Racing", 7: "RTS",
-        8: "Economy", 11: "LowBlue", 14: "EasyRead", 31: "Smart Uniformity"
+        8: "Economy", 11: "LowBlue", 14: "EasyRead", 31: "Smart Uniformity",
     ]
 }
 
@@ -131,8 +182,7 @@ package struct Readouts: Sendable {
         for item in order {
             try Task.checkCancellation()
             let result: Reading
-            do { result = try read(item) }
-            catch MonitorError.unsupported where !item.extended { continue }
+            do { result = try read(item) } catch MonitorError.unsupported where !item.extended { continue }
             guard item.accepts(result) else {
                 if item.extended { throw MonitorError.invalidReply }
                 continue
@@ -228,9 +278,18 @@ struct ProfileChange {
 }
 
 package enum DetailChange: Sendable {
-    case mute(Bool), sharpness(Int), indicator(Int), resolutionNotice(Bool), response(Int)
-    case transparency(Int), timeout(Int), smartContrast(Bool), sRGB(Bool), temperature(Int)
-    case crosshair(Int), shadowBoost(Int)
+    case mute(Bool)
+    case sharpness(Int)
+    case indicator(Int)
+    case resolutionNotice(Bool)
+    case response(Int)
+    case transparency(Int)
+    case timeout(Int)
+    case smartContrast(Bool)
+    case sRGB(Bool)
+    case temperature(Int)
+    case crosshair(Int)
+    case shadowBoost(Int)
 
     package var item: Item {
         switch self {

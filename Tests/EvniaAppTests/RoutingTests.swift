@@ -1,6 +1,7 @@
 import AppKit
-import Testing
 import EvniaKit
+import Testing
+
 @testable import EvniaApp
 
 @MainActor
@@ -47,10 +48,11 @@ extension BrightnessKeyRouter {
     func send(
         _ packed: Int, subtype: Int16 = 8, flags: NSEvent.ModifierFlags = [], stale: Bool = false
     ) throws -> Bool {
-        let event = try #require(NSEvent.otherEvent(
-            with: .systemDefined, location: .zero, modifierFlags: flags, timestamp: 0,
-            windowNumber: 0, context: nil, subtype: subtype, data1: packed, data2: -1
-        )?.cgEvent)
+        let event = try #require(
+            NSEvent.otherEvent(
+                with: .systemDefined, location: .zero, modifierFlags: flags, timestamp: 0,
+                windowNumber: 0, context: nil, subtype: subtype, data1: packed, data2: -1
+            )?.cgEvent)
         event.timestamp = stale ? 1 : DispatchTime.now().uptimeNanoseconds
         return consume(event.type, event: event)
     }
@@ -240,7 +242,7 @@ struct FocusTests {
     typealias Display = EvniaWindowFocus.Display
     let screens = [
         Display(id: 1, bounds: CGRect(x: 0, y: 0, width: 1440, height: 900)),
-        Display(id: 27, bounds: CGRect(x: -3440, y: -300, width: 3440, height: 1440))
+        Display(id: 27, bounds: CGRect(x: -3440, y: -300, width: 3440, height: 1440)),
     ]
 
     @Test func largestAreaUsesGlobalPointsIncludingNegativeOrigins() {

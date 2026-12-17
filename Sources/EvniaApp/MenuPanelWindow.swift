@@ -8,8 +8,9 @@ final class MenuPanelWindow: NSPanel {
     private var top: CGFloat?
 
     init(content: NSViewController) {
-        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
-                   backing: .buffered, defer: true)
+        super.init(
+            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: true)
         contentViewController = content
         isFloatingPanel = true
         level = .popUpMenu
