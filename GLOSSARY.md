@@ -85,11 +85,11 @@ A **Change** whose **Readback** matches the requested value.
 _Avoid_: successful write
 
 **Refused change**:
-A **Change** the app stopped before anything was sent, because it was not allowed, a **Pre-read** or **Guard read** did not match, or a **Marker read** failed. The **Monitor** is known to be unchanged.
+A **Change** the app stopped before anything was sent, because it was not allowed, a **Pre-read** or **Guard read** did not match, or a **Marker read** failed. The **Monitor** is known to be unchanged, so the app says "Not changed" and keeps showing the last **Reading**.
 _Avoid_: not sent, rejected, blocked
 
 **Unconfirmed change**:
-A **Change** that was sent but whose **Readback** did not match, or never arrived. The app shows it as uncertain until the user refreshes, and never retries or undoes it.
+A **Change** that was sent but whose **Readback** did not match, or never arrived. The app says "Couldn't confirm" and asks for a **Refresh**; it never retries or undoes the **Change**.
 _Avoid_: failed write, error
 
 **Operation**:
@@ -101,7 +101,7 @@ The rule for which **Operations** may run at the same time in the app. A new **O
 _Avoid_: busy flag, lock (a **Lock** is something else)
 
 **Disconnected**:
-The state after the **Target** goes away or turns out to be a different one, or the Mac sleeps, wakes or changes its displays. All waiting work stops, and the app shows the **Monitor** as disconnected until it finds it again.
+The state after the **Target** goes away or turns out to be a different one, or the Mac sleeps, wakes or changes its displays. All waiting work stops, and the app says "Display disconnected" until it finds the **Monitor** again.
 _Avoid_: connection lost, offline, unavailable
 
 **Refresh**:
