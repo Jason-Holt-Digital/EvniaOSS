@@ -29,7 +29,7 @@ Don't name your checkout or worktree folder `sparkle`. SwiftPM takes the package
 swift format format --in-place --parallel --recursive Sources Tests Package.swift scripts/front-window.swift
 ```
 
-To check staged Swift files on every commit, run `git config core.hooksPath .githooks` once.
+To check staged Swift files on every commit, run `git config core.hooksPath .githooks` once. To make `git blame` skip the one-time reformat, as GitHub already does, run `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
 ## Hardware safety
 
