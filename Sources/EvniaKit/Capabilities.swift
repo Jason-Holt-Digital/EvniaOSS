@@ -105,3 +105,24 @@ package struct Capabilities: Sendable, Equatable {
         return nil
     }
 }
+
+/// What the app may do on the Monitor it found (ADR 0004).
+package enum ModelSupport: Sendable, Equatable {
+    /// The Confirmed model: every Setting and Change the app offers.
+    case confirmed
+    /// An Unconfirmed model: the app reads only what its Capabilities string lists and changes only Levels.
+    case unconfirmed(Capabilities)
+
+    /// Whether the app may read `code`, keyed like `Item`.
+    func reads(_ code: UInt32) -> Bool {
+        guard case .unconfirmed(let capabilities) = self else { return true }
+        return capabilities.lists(code)
+    }
+
+    /// The items of a page this model shows. Philips extension reads need a SmartImage Marker read
+    /// between their two passes, so they are left out when the model doesn't list SmartImage.
+    func shown(_ items: [Item]) -> [Item] {
+        let listed = items.filter { reads($0.rawValue) }
+        return reads(Item.profile.rawValue) ? listed : listed.filter { !$0.extended }
+    }
+}

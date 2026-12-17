@@ -54,14 +54,19 @@ package struct PanelSnapshot: Sendable {
     package var profile: Int?
     /// Levels that are not editable; a Level missing here is editable.
     package var levelAvailability: [Level: Availability] = [:]
+    /// The EDID model name, such as `34M2C5601QA` or `42M2N8900`.
+    package let model: String
+    package let support: ModelSupport
 
     package func availability(_ level: Level) -> Availability {
         levelAvailability[level] ?? .editable
     }
 
-    init(target: Target, measurements: [Measurement]) {
+    init(target: Target, measurements: [Measurement], support: ModelSupport) {
         self.target = target
         displayID = target.displayID
+        model = target.display.evniaModel ?? target.display.name
+        self.support = support
         let readings = Dictionary(uniqueKeysWithValues: measurements.map { ($0.feature, try? $0.value.get()) })
             .compactMapValues { $0 }
         input = readings[.input]?.current
@@ -77,6 +82,8 @@ package struct PanelSnapshot: Sendable {
         displayID = simulatedID
         self.levels = levels
         self.input = input
+        model = simulated.display.name
+        support = .confirmed
     }
     #endif
 }

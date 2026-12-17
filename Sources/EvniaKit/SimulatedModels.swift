@@ -32,4 +32,55 @@ extension SimulatedMonitor {
         + "E2A036(01) E2A038(01) E2A040(00 01) E2A043(00 01) E2A044(00 01 02 03) E2A048(00 01 02) "
         + "E2A049(00 01 02 03) E2A04A(00 01 02 03) E2A04B(00 01) E2A050 E2A051 E2A053 FD FF)mccs_ver(2.2))"
 }
+
+/// Unconfirmed models a Simulated monitor can stand for.
+package enum SimulatedModel: CaseIterable, Sendable {
+    /// The 34M2C8600 with its captured Capabilities string.
+    case qdOLED34
+    /// An OLED with the assembled 49M2C8900L-style string, showing SmartImage Console (17).
+    case oled49
+
+    var target: Target {
+        switch self {
+        case .qdOLED34:
+            Target(
+                display: Display(
+                    name: "PHL 34M2C8600", manufacturer: "PHL", vendor: 0x410C, product: 0xC29F, edid: "simulated-34",
+                    port: 1),
+                proxyID: 0, displayID: 0xE71A_0002)
+        case .oled49:
+            Target(
+                display: Display(
+                    name: "PHL 49M2C8900", manufacturer: "PHL", vendor: 0x410C, product: 0xC320, edid: "simulated-49",
+                    port: 1),
+                proxyID: 0, displayID: 0xE71A_0003)
+        }
+    }
+
+    var capabilities: String {
+        switch self {
+        case .qdOLED34: SimulatedMonitor.capabilities34M2C8600
+        case .oled49: SimulatedMonitor.capabilitiesOLED
+        }
+    }
+
+    /// The Confirmed model's Settings with this model's SmartImage and OLED care. Codes the model doesn't
+    /// list, such as Smart MBR, still answer, so a test can tell the app never asked.
+    var settings: [UInt32: SimulatedMonitor.Setting] {
+        var settings = SimulatedMonitor.defaults
+        settings[0xDC] = .init(current: self == .oled49 ? 17 : 0, maximum: 0xE2)
+        for code: UInt32 in [0xE2A034, 0xE2A035, 0xE2A036, 0xE2A037, 0xE2A043] {
+            settings[code] = .init(current: 0, maximum: 4)
+        }
+        return settings
+    }
+}
+
+extension SimulatedMonitor {
+    package convenience init(model: SimulatedModel) {
+        self.init(settings: model.settings)
+        currentTarget = model.target
+        capabilities = model.capabilities
+    }
+}
 #endif

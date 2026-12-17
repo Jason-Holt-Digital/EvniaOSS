@@ -11,6 +11,8 @@ public actor Evnia {
     public static let shared = Evnia(transport: IOKitTransport())
 
     private let transport: any DDCTransport
+    /// The last Unconfirmed model's Capabilities string, read once per Target.
+    private var known: (target: Target, capabilities: Capabilities)?
 
     private init(transport: any DDCTransport) {
         self.transport = transport
@@ -30,12 +32,13 @@ public actor Evnia {
         try snapshot(on: connect())
     }
 
-    private func snapshot(on monitor: ConnectedMonitor) throws -> [Measurement] {
+    private func snapshot(on monitor: ConnectedMonitor, support: ModelSupport = .confirmed) throws -> [Measurement] {
         let values = Feature.allCases.map { feature in
             Measurement(
                 feature: feature,
                 value: Result { () throws(MonitorError) in
-                    try monitor.read(feature)
+                    guard support.reads(UInt32(feature.rawValue)) else { throw .unsupported }
+                    return try monitor.read(feature)
                 })
         }
         try monitor.validate()
@@ -109,13 +112,32 @@ extension Evnia: PanelDevice {
     }
 
     private func poll(on monitor: ConnectedMonitor) throws -> PanelSnapshot {
-        let values = try snapshot(on: monitor)
-        let modes = try? Readouts.checked([.profile, .mbr, .mbrSync], read: monitor.detail)
+        let support = try support(on: monitor)
+        let values = try snapshot(on: monitor, support: support)
+        let modes = try? Readouts.checked(support.shown([.profile, .mbr, .mbrSync]), read: monitor.detail)
         try monitor.validate()
-        var result = PanelSnapshot(target: monitor.target, measurements: values)
+        var result = PanelSnapshot(target: monitor.target, measurements: values, support: support)
         result.profile = modes?[.profile]
-        result.levelAvailability = (modes ?? Readouts(values: [:], lighting: nil)).levelAvailability
+        // An Unconfirmed model's Locks are unknown, so its Levels are offered and the Readback decides.
+        if support == .confirmed {
+            result.levelAvailability = (modes ?? Readouts(values: [:], lighting: nil)).levelAvailability
+        }
         return result
+    }
+
+    /// The Confirmed model needs no reads. An Unconfirmed model's Capabilities string is read on its
+    /// first Refresh and kept for as long as its Target stays the same.
+    private func support(on monitor: ConnectedMonitor) throws -> ModelSupport {
+        guard !monitor.target.display.isMonitorModel else { return .confirmed }
+        if let known, known.target == monitor.target { return .unconfirmed(known.capabilities) }
+        let capabilities = try monitor.capabilities()
+        known = (monitor.target, capabilities)
+        return .unconfirmed(capabilities)
+    }
+
+    /// Changes other than Levels are refused on an Unconfirmed model before anything is read or sent.
+    private func requireConfirmed(_ monitor: ConnectedMonitor) throws {
+        guard monitor.target.display.isMonitorModel else { throw Refusal.notAllowed }
     }
 
     private func connect(to snapshot: PanelSnapshot) throws -> ConnectedMonitor {
@@ -133,6 +155,7 @@ extension Evnia: PanelDevice {
 
     package func selectProfile(_ requested: Int, on snapshot: PanelSnapshot) async throws -> PanelSnapshot {
         try change(on: snapshot) { monitor in
+            try requireConfirmed(monitor)
             try ProfileChange(requested: requested).perform(from: snapshot.profile, on: monitor)
             // A preset can change slider values and locks. Never reapply the previous levels.
             let fresh = try poll(on: monitor)
@@ -143,6 +166,10 @@ extension Evnia: PanelDevice {
 
     package func change(_ level: Level, by edit: Edit, on snapshot: PanelSnapshot) throws -> Int {
         try change(on: snapshot) { monitor in
+            guard monitor.target.display.isMonitorModel else {
+                guard snapshot.support.reads(UInt32(level.feature.rawValue)) else { throw Refusal.notAllowed }
+                return try level.apply(edit, on: monitor)
+            }
             if level != .volume {
                 let checks: [Item] = level == .brightness ? [.mbr, .mbrSync, .profile] : [.profile]
                 let modes = try Readouts.checked(checks, read: monitor.detail)
@@ -160,24 +187,36 @@ extension Evnia: PanelDevice {
 
     package func details(_ page: DetailPage, on snapshot: PanelSnapshot) async throws -> Readouts {
         let monitor = try connect(to: snapshot)
+        let support = snapshot.support
         let values: Readouts
         switch page {
-        case .lighting: values = try Readouts(values: [:], lighting: Ambiglow(monitor: monitor).read())
-        default: values = try Readouts.checked(page.items, read: monitor.detail)
+        case .lighting:
+            guard AmbiglowItem.allCases.allSatisfy({ support.reads(0xE2A000 | UInt32($0.rawValue)) }) else {
+                throw MonitorError.unsupported
+            }
+            values = try Readouts(values: [:], lighting: Ambiglow(monitor: monitor).read(), viewOnly: support != .confirmed)
+        default:
+            values = try Readouts.checked(support.shown(page.items), read: monitor.detail, viewOnly: support != .confirmed)
         }
         try monitor.validate()
         return values
     }
 
     package func apply(_ change: DetailChange, baseline: Readouts, on snapshot: PanelSnapshot) async throws -> Reading {
-        try self.change(on: snapshot) { try change.perform(baseline: baseline, on: $0) }
+        try self.change(on: snapshot) { monitor in
+            try requireConfirmed(monitor)
+            return try change.perform(baseline: baseline, on: monitor)
+        }
     }
 
     package func setRear(
         _ change: LightingChange, baseline: AmbiglowSnapshot,
         on snapshot: PanelSnapshot
     ) async throws -> AmbiglowSnapshot {
-        try self.change(on: snapshot) { try Ambiglow(monitor: $0).apply(change, from: baseline) }
+        try self.change(on: snapshot) { monitor in
+            try requireConfirmed(monitor)
+            return try Ambiglow(monitor: monitor).apply(change, from: baseline)
+        }
     }
 }
 

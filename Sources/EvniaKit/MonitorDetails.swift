@@ -140,13 +140,15 @@ package enum Item: UInt32, CaseIterable, Sendable {
 package struct Readouts: Sendable {
     package let values: [Item: Reading]
     package let lighting: AmbiglowSnapshot?
+    /// Read from an Unconfirmed model: nothing here can change, and its Locks are unknown.
+    package var viewOnly = false
     package subscript(_ item: Item) -> Int? { values[item].map { Int($0.current) } }
 
     package var isSDR: Bool { self[.profile].map { Item.sdrProfiles[$0] != nil } ?? false }
 
     /// Whether a Level can change with these readings. Volume never depends on them.
     func availability(_ level: Level) -> Availability {
-        guard level != .volume else { return .editable }
+        guard level != .volume, !viewOnly else { return .editable }
         guard let profile = self[.profile] else { return .unavailable }
         if level == .contrast { return profile == 14 ? .locked(.easyRead) : .editable }
         guard let mbr = self[.mbr], let sync = self[.mbrSync] else { return .unavailable }
@@ -165,6 +167,7 @@ package struct Readouts: Sendable {
 
     /// Whether All controls can change `item` with these readings, and if not, why.
     package func availability(_ item: Item) -> Availability {
+        guard !viewOnly else { return self[item] == nil ? .unavailable : .viewOnly }
         guard let requirements = item.requirements, self[item] != nil else { return .unavailable }
         for requirement in requirements {
             if let unmet = requirement.unmet(in: self) { return unmet }
@@ -172,25 +175,29 @@ package struct Readouts: Sendable {
         return .editable
     }
 
-    static func checked(_ items: [Item], read: (Item) throws -> Reading) throws -> Self {
+    /// `viewOnly` reads an Unconfirmed model, whose Philips extension replies may not match the
+    /// Confirmed model's: an extension Setting with a reply it doesn't accept is hidden instead of failing the read.
+    static func checked(_ items: [Item], read: (Item) throws -> Reading, viewOnly: Bool = false) throws -> Self {
         var readings: [Item: Reading] = [:]
         let extended = items.filter(\.extended)
         let standard = items.filter { !$0.extended }
         // Reverse the extended requests across a standard reply so the first predecessor changes too.
         let order = extended + (standard.isEmpty ? [.profile] : standard) + extended.reversed()
         var seen = Set<Item>()
+        var hidden = Set<Item>()
         for item in order {
             try Task.checkCancellation()
             let result: Reading
             do { result = try read(item) } catch MonitorError.unsupported where !item.extended { continue }
             guard item.accepts(result) else {
-                if item.extended { throw MonitorError.invalidReply }
+                if item.extended && !viewOnly { throw MonitorError.invalidReply }
+                hidden.insert(item)
                 continue
             }
             if !seen.insert(item).inserted, readings[item] != result { throw MonitorError.invalidReply }
             readings[item] = result
         }
-        return Self(values: readings, lighting: nil)
+        return Self(values: viewOnly ? readings.filter { !hidden.contains($0.key) } : readings, lighting: nil, viewOnly: viewOnly)
     }
 }
 
@@ -209,6 +216,8 @@ package enum Availability: Sendable, Equatable {
     case locked(Lock)
     /// Read only on this Mac, or a reading it depends on is missing or outside what the app offers.
     case unavailable
+    /// Shown but never changed, because the Monitor is an Unconfirmed model. Its Locks are unknown.
+    case viewOnly
 }
 
 enum Requirement {
