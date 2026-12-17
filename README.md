@@ -59,6 +59,8 @@ Click the monitor icon in the menu bar to open the panel.
 
 The app is signed with a Developer ID and notarized by Apple. The first time you open it, macOS asks you to confirm that you want to open an app downloaded from the internet.
 
+**Updates.** From version 0.4.1, EvniaOSS asks on its second launch whether to check for updates automatically, and Settings has a **Check for Updates…** button. Updates are signed and installed with [Sparkle](https://sparkle-project.org). Version 0.4.0 has no updater, so install 0.4.1 from the release page once.
+
 **Accessibility permission is only needed for brightness keys.** If you turn that option on, macOS asks you to allow EvniaOSS under System Settings → Privacy & Security → Accessibility. EvniaOSS uses it to find which display the active window is on and to handle the brightness keys. It does not record what you type. Everything else works without it.
 
 ## Requirements
