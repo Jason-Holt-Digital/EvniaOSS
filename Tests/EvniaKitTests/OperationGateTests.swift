@@ -2,10 +2,10 @@ import Testing
 @testable import EvniaKit
 
 struct OperationGateTests {
-    // Row: the operation that wants to start. Column: the one already running, in PanelOperation.allCases order
+    // Row: the operation that wants to start. Column: the one already running, in MonitorOperation.allCases order
     // (refresh, level, profile, shortcut, lighting, setting). s starts alongside, x is refused,
     // p starts and replaces the running refresh.
-    private static let table: [PanelOperation: String] = [
+    private static let table: [MonitorOperation: String] = [
         .refresh:  "p x x x x s",
         .level:    "p s x x s s",
         .profile:  "x x x x x x",
@@ -14,10 +14,10 @@ struct OperationGateTests {
         .setting:  "s s x s s x",
     ]
 
-    @Test(arguments: PanelOperation.allCases)
-    func exclusionTable(starting: PanelOperation) throws {
+    @Test(arguments: MonitorOperation.allCases)
+    func exclusionTable(starting: MonitorOperation) throws {
         let row = try #require(Self.table[starting]).split(separator: " ")
-        for (running, cell) in zip(PanelOperation.allCases, row) {
+        for (running, cell) in zip(MonitorOperation.allCases, row) {
             var gate = OperationGate()
             let first = try #require(gate.begin(running)?.ticket)
             #expect(gate.canStart(starting) == (cell != "x"), "\(starting) while \(running)")
@@ -39,7 +39,7 @@ struct OperationGateTests {
         let lighting = try #require(gate.begin(.lighting)?.ticket)
         gate.reset()
         #expect(!gate.isCurrent(contrast) && !gate.isCurrent(lighting))
-        #expect(PanelOperation.allCases.allSatisfy { !gate.isRunning($0) && gate.canStart($0) })
+        #expect(MonitorOperation.allCases.allSatisfy { !gate.isRunning($0) && gate.canStart($0) })
     }
 
     @Test(arguments: [
@@ -49,10 +49,10 @@ struct OperationGateTests {
         (.restoreUnconfirmed, false), (.outOfRange, false), (.updateNotConfirmed, false), (.busy, false),
     ])
     func failureClassifier(error: MonitorError, disconnects: Bool) {
-        #expect(PanelFailure(error) == (disconnects ? .disconnected(error) : .unconfirmed))
+        #expect(OperationFailure(error) == (disconnects ? .disconnected(error) : .unconfirmed))
     }
 
     @Test func otherErrorsAreUnconfirmed() {
-        #expect(PanelFailure(CancellationError()) == .unconfirmed)
+        #expect(OperationFailure(CancellationError()) == .unconfirmed)
     }
 }

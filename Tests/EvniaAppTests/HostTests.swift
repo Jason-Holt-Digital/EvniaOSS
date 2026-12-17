@@ -80,7 +80,7 @@ struct HostTests {
 
     private func settle(_ model: PanelModel) async throws {
         let deadline = ContinuousClock.now + .seconds(2)
-        while PanelOperation.allCases.contains(where: model.isRunning) {
+        while MonitorOperation.allCases.contains(where: model.isRunning) {
             try #require(ContinuousClock.now < deadline)
             try await Task.sleep(for: .milliseconds(5))
         }

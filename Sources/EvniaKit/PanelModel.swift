@@ -11,7 +11,7 @@ package final class PanelModel {
     package private(set) var lighting: AmbiglowSnapshot?
     package var supportsLightingEdits: Bool { device.supportsLightingEdits }
     private var gate = OperationGate()
-    private var uncertain: Set<PanelReading> = []
+    private var uncertain: Set<ChangeSubject> = []
     @ObservationIgnored private var profileWorker: Task<Void, Never>?
     @ObservationIgnored private var lightingWorker: Task<Void, Never>?
     private let device: any PanelDevice
@@ -24,16 +24,16 @@ package final class PanelModel {
         self.device = device
     }
 
-    package func canStart(_ operation: PanelOperation) -> Bool {
+    package func canStart(_ operation: MonitorOperation) -> Bool {
         gate.canStart(operation)
     }
 
-    package func isRunning(_ operation: PanelOperation) -> Bool {
+    package func isRunning(_ operation: MonitorOperation) -> Bool {
         gate.isRunning(operation)
     }
 
-    package func unconfirmed(_ reading: PanelReading) -> Bool {
-        uncertain.contains(reading)
+    package func unconfirmed(_ subject: ChangeSubject) -> Bool {
+        uncertain.contains(subject)
     }
 
     package var readyID: CGDirectDisplayID? {
@@ -154,7 +154,7 @@ package final class PanelModel {
                     active[level] = nil
                 } catch {
                     guard gate.isCurrent(ticket) else { return }
-                    if case .disconnected(let reason) = PanelFailure(error) {
+                    if case .disconnected(let reason) = OperationFailure(error) {
                         disconnect()
                         problem = reason
                     } else {
@@ -205,11 +205,11 @@ package final class PanelModel {
                 }
                 guard result.profile == requested else { throw MonitorError.updateNotConfirmed }
                 snapshot = result
-                uncertain.subtract(Level.allCases.map(PanelReading.level))
+                uncertain.subtract(Level.allCases.map(ChangeSubject.level))
                 problem = nil
             } catch {
                 guard gate.isCurrent(ticket) else { return }
-                if case .disconnected(let reason) = PanelFailure(error) {
+                if case .disconnected(let reason) = OperationFailure(error) {
                     disconnect()
                     problem = reason
                     return
@@ -240,7 +240,7 @@ package final class PanelModel {
             let fresh = try await device.poll()
             try Task.checkCancellation()
             guard gate.isCurrent(ticket) else { throw MonitorError.connectionChanged }
-            uncertain.subtract(Level.allCases.map(PanelReading.level))
+            uncertain.subtract(Level.allCases.map(ChangeSubject.level))
             uncertain.remove(.profile)
             if snapshot?.target != fresh.target || snapshot?.displayID != fresh.displayID {
                 lighting = nil
@@ -318,7 +318,7 @@ package final class PanelModel {
         return Readouts(values: readings, lighting: baseline.lighting)
     }
 
-    private func start(_ operation: PanelOperation) -> OperationGate.Ticket? {
+    private func start(_ operation: MonitorOperation) -> OperationGate.Ticket? {
         guard let started = gate.begin(operation) else { return nil }
         if started.preempted { poll?.cancel() }
         return started.ticket
