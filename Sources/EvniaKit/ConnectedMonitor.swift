@@ -81,16 +81,6 @@ struct ConnectedMonitor {
         }
     }
 
-    func apply(_ change: DetailChange, baseline: Readouts) throws -> Reading {
-        try change.perform(baseline: baseline, read: detail, validate: validate) { packet in
-            try send(packet, settle: .milliseconds(100))
-        }
-    }
-
-    func sendProfile(_ packet: [UInt8]) throws {
-        try send(packet, settle: .seconds(1))
-    }
-
     func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot) throws -> AmbiglowSnapshot {
         lightLog.notice("change \(String(describing: change), privacy: .public) from \(String(describing: baseline), privacy: .public)")
         do {

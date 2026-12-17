@@ -209,22 +209,21 @@ extension Item {
 struct ProfileChange {
     let requested: Int
 
-    func perform(from previous: Int?, read: () throws -> Reading, validate: () throws -> Void,
-                 send: ([UInt8]) throws -> Void) throws {
+    func perform(from previous: Int?, on monitor: ConnectedMonitor) throws {
         let packet = try DDC.profile(requested)
         guard let previous, Item.sdrProfiles[previous] != nil, requested != previous else {
             throw MonitorError.unsafeBaseline
         }
         func matches(_ expected: Int) throws -> Bool {
-            let current = try read()
+            let current = try monitor.detail(.profile)
             return Item.profile.accepts(current) && current.maximum == 31 && current.current == expected
         }
         guard try matches(previous) else { throw MonitorError.unsafeBaseline }
-        try validate()
+        try monitor.validate()
         try Task.checkCancellation()
-        try send(packet)
+        try monitor.send(packet, settle: .seconds(1))
         guard try matches(requested) else { throw MonitorError.updateNotConfirmed }
-        try validate()
+        try monitor.validate()
     }
 }
 
@@ -293,21 +292,20 @@ package enum DetailChange: Sendable {
         }
     }
 
-    func perform(baseline: Readouts, read: (Item) throws -> Reading, validate: () throws -> Void,
-                 send: ([UInt8]) throws -> Void) throws -> Reading {
-        let fresh = try Readouts.checked([item] + guards, read: read)
+    func perform(baseline: Readouts, on monitor: ConnectedMonitor) throws -> Reading {
+        let fresh = try Readouts.checked([item] + guards, read: monitor.detail)
         let value = try value(baseline: baseline, fresh: fresh)
         let packet = DDC.adjustment(item, to: value)
-        try validate()
+        try monitor.validate()
         try Task.checkCancellation()
         if let old = fresh.values[item], old.current == UInt16(value) { return old }
-        try send(packet)
+        try monitor.send(packet, settle: .milliseconds(100))
         // Philips extension replies don't echo the item; a standard read between two
         // matching extension reads exposes a reply that lags behind the request.
         let checked = item.extended
-            ? try Readouts.checked([item], read: read).values[item]
-            : try read(item)
-        try validate()
+            ? try Readouts.checked([item], read: monitor.detail).values[item]
+            : try monitor.detail(item)
+        try monitor.validate()
         guard let checked, item.accepts(checked), checked.current == UInt16(value)
         else { throw MonitorError.updateNotConfirmed }
         return checked
