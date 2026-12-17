@@ -11,17 +11,17 @@ package enum Level: CaseIterable, Sendable {
         }
     }
 
-    func apply(_ edit: Edit, on display: some Adjustable) throws -> Int {
-        let before = try display.read(feature)
+    func apply(_ edit: Edit, on monitor: ConnectedMonitor) throws -> Int {
+        let before = try monitor.read(feature)
         guard let current = before.percent else { throw MonitorError.invalidReply }
         let value = edit.applying(to: current)
         guard (0...100).contains(value) else { throw MonitorError.outOfRange }
-        try display.validate()
+        try monitor.validate()
         try Task.checkCancellation()
         guard value != current else { return current }
-        try display.set(self, to: value)
-        let after = try display.read(feature)
-        try display.validate()
+        try monitor.set(self, to: value)
+        let after = try monitor.read(feature)
+        try monitor.validate()
         guard after.percent == value else { throw MonitorError.updateNotConfirmed }
         return value
     }
@@ -32,10 +32,6 @@ extension Reading {
         guard maximum == 100, current <= maximum, reply[5] == 0 else { return nil }
         return Int(current)
     }
-}
-
-protocol Adjustable: Connection {
-    func set(_ level: Level, to value: Int) throws
 }
 
 package enum Edit: Equatable, Sendable {

@@ -7,12 +7,6 @@ func hex(_ bytes: [UInt8]) -> String {
     bytes.map { String(format: "%02X", $0) }.joined(separator: " ")
 }
 
-protocol Connection {
-    func validate() throws
-    func read(_ feature: Feature) throws(MonitorError) -> Reading
-    func brightness(_ level: DDC.Brightness) throws
-}
-
 /// How long the monitor needs around a Get request before its reply can be trusted.
 enum GetWait {
     case standard, extended
@@ -22,7 +16,7 @@ enum GetWait {
 }
 
 /// The monitor as found at the start of one operation, bound to that target over one link.
-struct ConnectedMonitor: Connection, Adjustable {
+struct ConnectedMonitor {
     let target: Target
     private let transport: any DDCTransport
     private let link: any DDCLink
