@@ -93,8 +93,12 @@ A **Change** that was sent but whose **Readback** did not match, or never arrive
 _Avoid_: failed write, error
 
 **Operation**:
-Everything the app sends and reads for one user action, from the first **Guard read** to the last **Readback**. Only one **Operation** runs at a time.
+One **Refresh** or one **Change**, with everything the app sends and reads for it, from the first read to the last **Readback**. The **Monitor** is talked to by one **Operation** at a time; others wait their turn.
 _Avoid_: transaction, task, job
+
+**Disconnected**:
+The state after the **Target** goes away or turns out to be a different one during an **Operation**. All waiting work stops, and the app shows the **Monitor** as disconnected until it finds it again.
+_Avoid_: connection lost, offline, unavailable
 
 **Refresh**:
 A read-only **Operation** that replaces everything shown with fresh **Readings**.
