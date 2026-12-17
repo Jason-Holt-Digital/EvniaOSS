@@ -23,7 +23,7 @@ Don't name your checkout or worktree folder `sparkle`. SwiftPM takes the package
 
 ## Hardware safety
 
-EvniaOSS writes to a real monitor over DDC/CI, where a failed send may still have changed a setting. [ADR 0001](docs/adr/0001-hardware-safety-rules.md) lists the rules every change must keep: only changes the user just chose, one operation at a time, fresh reads before writing, readback after, no automatic retry or undo, and no input, USB-C, KVM, reset, power or firmware writes. A refactor that makes a rule look redundant still keeps it.
+EvniaOSS writes to a real monitor over DDC/CI, where a failed send may still have changed a setting. [ADR 0001](docs/adr/0001-hardware-safety-rules.md) lists the rules every change must keep: only changes the user just chose, one operation at a time, fresh reads before writing, readback after, no automatic retry or undo. It never writes input, USB-C mode, KVM, MultiView or scaling, and never sends a reset, power-off or firmware command. Don't run another DDC tool (MonitorControl, BetterDisplay, Lunar, ddcutil) while EvniaOSS or evnia talks to the monitor. A refactor that makes a rule look redundant still keeps it.
 
 These change a real monitor's settings. Don't run them unless a maintainer asks for a hardware run in your pull request:
 
@@ -41,7 +41,7 @@ These change a real monitor's settings. Don't run them unless a maintainer asks 
 
 ## Pull requests
 
-Branch from `main` and open a pull request; the template asks what changed and how you tested it. `main` only takes squash merges of branches that are up to date with it and pass the **Test and build** check, which runs `swift test` and a release build.
+Branch from `main` and open a pull request; the template asks what changed and how you tested it. Pull requests are squash-merged once the branch is up to date with `main` and passes the **Test and build** check, which runs `swift test` and a release build.
 
 ## Issues
 
