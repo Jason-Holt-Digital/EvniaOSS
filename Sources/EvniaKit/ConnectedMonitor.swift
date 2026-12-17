@@ -39,6 +39,7 @@ final class ConnectedMonitor {
     }
 
     func send(_ frame: [UInt8], settle: Duration) throws(MonitorError) {
+        guard !NeverWriteList.blocks(frame) else { throw .unsupported }
         sendAttempted = true
         try link.write(frame, settle: settle)
     }
@@ -71,5 +72,42 @@ final class ConnectedMonitor {
 
     func set(_ level: Level, to value: Int) throws {
         try send(DDC.adjustment(level, to: value), settle: .milliseconds(80))
+    }
+}
+
+/// VCP codes the app never sends a Set for, on any model: settings that can cut the picture or the
+/// keyboard, resets and power, and OLED panel care. `ConnectedMonitor.send` refuses them before any byte
+/// is written, so a new Change can't reach one by mistake.
+enum NeverWriteList {
+    static let codes: Set<UInt32> = [
+        // Input, auto input, MultiView, inset layout, swap, commit, scaling.
+        0x60, 0xED, 0xA5, 0xEC, 0xF6, 0xA4, 0x86,
+        // USB-C mode, USB standby, USB upstream, KVM.
+        0xE2A012, 0xE2A013, 0xE2A014, 0xE2A015,
+        // Factory, luminance, geometry, colour and TV resets; save and restore settings; power mode.
+        0x04, 0x05, 0x06, 0x08, 0x0A, 0xB0, 0xD6,
+        // Ambiglow reset and the stored profile slots.
+        0xE2A038, 0xE2A06B,
+        // OLED care: pixel orbiting (standard and Philips), screen saver, pixel and panel refresh,
+        // auto warning, UniBright, logo, boundary and taskbar dimmers, thermal protection, auto pixel refresh.
+        0x54, 0xE2A034, 0xE2A035, 0xE2A036, 0xE2A037, 0xE2A043, 0xE2A047, 0xE2A048, 0xE2A049, 0xE2A04A,
+        0xE2A04B, 0xE2A061,
+    ]
+
+    /// Whether `frame` is a Set the app must not send: a listed code, or a Set it can't read the code of.
+    static func blocks(_ frame: [UInt8]) -> Bool {
+        guard frame.count > 1, frame[1] == 0x03 else { return false }
+        guard let code = setCode(frame) else { return true }
+        return codes.contains(code)
+    }
+
+    /// The code a Set frame changes, keyed like `Item`, or nil when the frame isn't a Set this app builds.
+    static func setCode(_ frame: [UInt8]) -> UInt32? {
+        let payload = frame.dropFirst().dropLast()
+        switch payload.count {
+        case 4: return UInt32(payload[payload.startIndex + 1])
+        case 6 where payload.dropFirst().starts(with: [0xE2, 0xA0]): return 0xE2A000 | UInt32(payload[payload.startIndex + 3])
+        default: return nil
+        }
     }
 }

@@ -3,7 +3,7 @@
 A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. Swift package whose one dependency is Sparkle (App updates), Apple silicon, macOS 26+, Swift 6.3+.
 
 - Domain words: [GLOSSARY.md](GLOSSARY.md). Use those terms in new names, comments, commits and PRs. Existing identifiers keep their names until a pull request renames them on purpose.
-- Decisions not to re-open: [docs/adr/](docs/adr/). [ADR 0001](docs/adr/0001-hardware-safety-rules.md) holds the hardware safety rules. [ADR 0002](docs/adr/0002-ddc-transport-port.md) puts all Monitor I/O behind one transport port. [ADR 0003](docs/adr/0003-sparkle-app-updates.md) sets how App updates are found, signed and shipped.
+- Decisions not to re-open: [docs/adr/](docs/adr/). [ADR 0001](docs/adr/0001-hardware-safety-rules.md) holds the hardware safety rules. [ADR 0002](docs/adr/0002-ddc-transport-port.md) puts all Monitor I/O behind one transport port. [ADR 0003](docs/adr/0003-sparkle-app-updates.md) sets how App updates are found, signed and shipped. [ADR 0004](docs/adr/0004-other-evnia-models.md) sets what the app does on an Unconfirmed model and holds the Never-write list.
 - User docs: [README.md](README.md). Contributors: [CONTRIBUTING.md](CONTRIBUTING.md). Previews and the Diagnostic: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Releases: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Safety
@@ -20,10 +20,12 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 | Finding the one Monitor and its Target in the IORegistry; listing every external display for the Display report | `Sources/EvniaKit/Display.swift` |
 | The `Evnia` actor (serializes Operations, the only one on the IOKit transport), Brightness verification, the read-only probe | `Sources/EvniaKit/Evnia.swift` |
 | The DDC transport port (`DDCTransport`, `DDCLink`) and its IOKit adapter | `Sources/EvniaKit/Transport.swift` |
-| `ConnectedMonitor`: one Operation's link to its Target, Target checks, Settle waits around Readings | `Sources/EvniaKit/ConnectedMonitor.swift` |
+| `ConnectedMonitor`: one Operation's link to its Target, Target checks, Settle waits around Readings; the Never-write list it checks before every Set | `Sources/EvniaKit/ConnectedMonitor.swift` |
 | Refused and unconfirmed Changes: `ChangeFailure`, `Refusal`, and the rule that sorts a step's error by whether a Set write was attempted | `Sources/EvniaKit/ChangeFailure.swift` |
 | `SimulatedMonitor` (DEBUG only): the transport adapter for tests and previews, with stored Settings, wire transcript and faults | `Sources/EvniaKit/SimulatedMonitor.swift` |
 | Levels, `Edit`, `PanelSnapshot`, the `PanelDevice` protocol | `Sources/EvniaKit/Controls.swift` |
+| Parsing the Capabilities string | `Sources/EvniaKit/Capabilities.swift` |
+| Capabilities strings of other Evnia models for tests (DEBUG only) | `Sources/EvniaKit/SimulatedModels.swift` |
 | Setting catalogue (VCP codes, accepted replies), Locks, SmartImage preset Changes, Setting Changes and their Guard reads | `Sources/EvniaKit/MonitorDetails.swift` |
 | Ambiglow values and reply checks; the `Ambiglow` module that reads a snapshot and applies one Change (read order, Marker reads, Pre-read, Effect confirmation, Settle waits after a Set, Readback, logging) | `Sources/EvniaKit/Ambiglow.swift` |
 | Ambiglow Change values: which Changes an Effect allows, the Set frame, what the Readback must match | `Sources/EvniaKit/LightingChange.swift` |

@@ -1,0 +1,17 @@
+# Limited support for other Evnia models
+
+EvniaOSS was written for one model, the Philips Evnia 34M2C5601QA. Other Evnia models use the same DDC/CI frames and the same Philips extension numbers, but each lists a different set of Settings, and the reply maxima, value ranges and Locks the app relies on were only checked on the 34M2C5601QA. On the 49M2C8900L some writes over the video cable are acknowledged and ignored, and on OLED models Pixel Refresh (`E2A036`) starts a maintenance cycle of several minutes. We decided to support other models in a limited way rather than wait until someone sends a Display report for each one:
+
+1. **Which displays count.** A display is an Evnia when its EDID manufacturer is `PHL` and its name follows the Evnia pattern: two digits, `M`, a generation digit, a letter, four digits and an optional suffix, with or without a `PHL ` prefix (`34M2C5601QA`, `PHL 42M2N8900`). The 34M2C5601QA (`PHLC461`) is the Confirmed model. Any other Evnia is an Unconfirmed model. When a Confirmed model is connected, it is the Monitor even if other Evnias are connected, as before; with no Confirmed model, more than one Evnia is ambiguous.
+2. **The Confirmed model is unchanged.** Every read, Change, Guard read and wire step on the 34M2C5601QA stays as it was.
+3. **Show only what the model lists.** On an Unconfirmed model the app reads the capabilities string once per Target and reads and shows only the Settings it lists.
+4. **Change only Levels.** On an Unconfirmed model the app changes only brightness (`10`), contrast (`12`) and volume (`62`). These are standard MCCS codes whose replies name themselves, and the same Pre-read and Readback apply. There are no Guard reads, because the Locks are 34M2C5601QA knowledge; a Lock on another model shows up as an Unconfirmed change. SmartImage, Ambiglow, standard Settings such as mute and sharpness, and every Philips extension Setting are view-only.
+5. **Never-write list.** One check at the point a Set frame is sent refuses, on every model, the codes ADR 0001 keeps read-only (input, auto input, MultiView and its layout, scaling, USB-C mode, USB standby and upstream, KVM), resets and power (`04`, `05`, `06`, `08`, `0A`, `B0`, `D6`, the Ambiglow reset `E2A038`, profile slots `E2A06B`), and OLED care (pixel orbiting `54` and `E2A034`, screen saver `E2A035`, Pixel Refresh `E2A036`, Panel Refresh `E2A037`, `E2A043`, `E2A047`–`E2A04B`, auto pixel refresh `E2A061`). A Set it can't read the code of is refused too.
+6. **Full support still goes through a report.** A model becomes Confirmed only after its Display report and a checked write on a real unit, through the "Another Evnia model" issue.
+
+## Considered Options
+
+- **Wait for a Display report from each model before supporting it.** Rejected: owners of other models can't use the app at all meanwhile, and Levels are safe to change with the existing Readback.
+- **Allow Philips extension writes on any model that lists the code.** Rejected: values, maxima and which writes take effect over the video cable differ per model, and the reply checks that guard against Lagged replies are 34M2C5601QA signatures.
+- **Match an allow-list of EDID product codes.** Rejected: the list goes stale with every new model. A non-Evnia Philips display that happens to match the name pattern gets the same limited, Levels-only support.
+- **Keep the read-only codes safe by never building a Change for them.** Rejected as the only guard: the never-write list keeps them safe even if a later Change adds one by mistake.
