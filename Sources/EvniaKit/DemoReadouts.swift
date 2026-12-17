@@ -30,7 +30,7 @@ package struct DemoReadouts: Sendable {
         let modes = try Readouts.checked([.profile, .mbr, .mbrSync], read: reading)
         var result = PanelSnapshot(simulatedID: 1, levels: levels, input: 0x2215)
         result.profile = modes[.profile]
-        result.restrictions = modes.restrictions
+        result.levelAvailability = modes.levelAvailability
         return result
     }
 

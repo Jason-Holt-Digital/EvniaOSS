@@ -97,13 +97,13 @@ struct Panel: View {
     }
 
     @ViewBuilder private func level(_ level: Level, title: String, symbol: String) -> some View {
-        if let lock = model.snapshot?.restrictions[level] {
+        if case .locked(let lock) = model.snapshot?.availability(level) {
             HStack {
                 Text(title)
                 Spacer()
-                Label(lock, systemImage: "lock").foregroundStyle(.secondary)
+                Label(lock.label, systemImage: "lock").foregroundStyle(.secondary)
             }
-        } else if let value = model.value(level) {
+        } else if model.snapshot?.availability(level) == .editable, let value = model.value(level) {
             let hero = level == .brightness
             VStack(spacing: 3) {
                 HStack(spacing: 8) {
@@ -134,7 +134,7 @@ struct Panel: View {
         HStack {
             Text(title)
             Spacer()
-            Text(model.unconfirmed(.level(level)) ? "Not confirmed. Refresh." : "Unavailable")
+            Text(model.unavailableLabel(level))
                 .font(.callout).foregroundStyle(.secondary)
         }
     }

@@ -103,7 +103,7 @@ extension Evnia: PanelDevice {
         try monitor.validate()
         var result = PanelSnapshot(target: monitor.target, measurements: values)
         result.profile = modes?[.profile]
-        result.restrictions = (modes ?? Readouts(values: [:], lighting: nil)).restrictions
+        result.levelAvailability = (modes ?? Readouts(values: [:], lighting: nil)).levelAvailability
         return result
     }
 
@@ -124,7 +124,7 @@ extension Evnia: PanelDevice {
         if level != .volume {
             let checks: [Item] = level == .brightness ? [.mbr, .mbrSync, .profile] : [.profile]
             let modes = try Readouts.checked(checks, read: monitor.detail)
-            guard modes[.profile] == snapshot.profile, modes.restrictions[level] == nil
+            guard modes[.profile] == snapshot.profile, modes.availability(level) == .editable
             else { throw MonitorError.unsafeBaseline }
         }
         let value = try level.apply(edit, on: monitor)
