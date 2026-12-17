@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import os
 import Testing
@@ -57,7 +58,7 @@ func changesOnlySelectedLevel(_ level: Level) async throws {
     let levels = [0x10, 0x12, 0x62].map { monitor[code: $0]?.current }
     #expect(levels == Level.allCases.map { $0 == level ? 63 : $0 == .brightness ? 100 : 50 })
     #expect(monitor.sets.count == 1)
-    await #expect(throws: MonitorError.outOfRange) { try await evnia.change(level, by: .absolute(101), on: panel) }
+    await #expect(throws: ChangeFailure.refused(.outOfRange)) { try await evnia.change(level, by: .absolute(101), on: panel) }
     #expect(monitor.sets.count == 1)
     #expect(throws: MonitorError.outOfRange) { try DDC.adjustment(level, to: -1) }
 }
@@ -70,7 +71,7 @@ func changesOnlySelectedLevel(_ level: Level) async throws {
     monitor[code: 0x10]?.current = 3
     #expect(try await evnia.change(.brightness, by: .delta(-5), on: panel) == 0)
     monitor.ignoresSets = true
-    await #expect(throws: MonitorError.updateNotConfirmed) {
+    await #expect(throws: ChangeFailure.unconfirmed(.updateNotConfirmed)) {
         try await evnia.change(.brightness, by: .absolute(75), on: panel)
     }
 }
@@ -173,4 +174,49 @@ func failedRecoveryTakesPriority(disconnected: Bool) async {
         .flatMap { [$0, "wait 60ms", "read"] }
     let one = ["locate", "open"] + reads + ["locate"]
     #expect(monitor.transcript == one + one)
+}
+
+@Test(arguments: [SimulatedMonitor.FailedSet.reached, .lost])
+func aSendThatThrowsIsUnconfirmedNotRefused(_ failure: SimulatedMonitor.FailedSet) async throws {
+    let monitor = SimulatedMonitor()
+    let (evnia, panel) = try await connected(monitor)
+    monitor.failNextSets(failure)
+    await #expect(throws: ChangeFailure.unconfirmed(.transport(-1))) {
+        try await evnia.change(.contrast, by: .absolute(40), on: panel)
+    }
+    #expect(monitor.sets.count == 1)
+}
+
+@Test func aDifferentTargetRefusesTheChangeBeforeAnyRequest() async throws {
+    let monitor = SimulatedMonitor()
+    let (evnia, panel) = try await connected(monitor)
+    monitor.currentTarget = otherMonitor
+    await #expect(throws: ChangeFailure.refused(.disconnected(.connectionChanged))) {
+        try await evnia.change(.contrast, by: .absolute(40), on: panel)
+    }
+    #expect(monitor.transcript == ["locate", "open"])
+}
+
+@Test func simulatedDisplayIDMatchesNoRealDisplay() {
+    var count: UInt32 = 0
+    #expect(CGGetOnlineDisplayList(0, nil, &count) == .success)
+    var online = [CGDirectDisplayID](repeating: 0, count: Int(count))
+    #expect(CGGetOnlineDisplayList(count, &online, &count) == .success)
+    #expect(!online.contains(SimulatedMonitor.target.displayID))
+    #expect(PanelSnapshot(levels: [:], input: nil).displayID == SimulatedMonitor.target.displayID)
+}
+
+@Test func theFirstSetWriteDecidesRefusedOrUnconfirmed() {
+    let checks: [(any Error, Bool, ChangeFailure)] = [
+        (MonitorError.updateNotConfirmed, false, .refused(.staleBaseline)),
+        (MonitorError.updateNotConfirmed, true, .unconfirmed(.updateNotConfirmed)),
+        (Refusal.notAllowed, false, .refused(.notAllowed)),
+        (MonitorError.invalidReply, false, .refused(.unreadable(.invalidReply))),
+        (MonitorError.targetMissing, false, .refused(.disconnected(.targetMissing))),
+        (CancellationError(), false, .refused(.cancelled)),
+        (CancellationError(), true, .unconfirmed(nil)),
+    ]
+    for (error, sent, expected) in checks {
+        #expect(ChangeFailure.classify(error, sent: sent) as? ChangeFailure == expected, "\(error) sent: \(sent)")
+    }
 }

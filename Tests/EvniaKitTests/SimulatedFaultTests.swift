@@ -31,7 +31,7 @@ private let staticModeReply: [UInt8] = SimulatedMonitor.reply(to: 0xE2A019, echo
     let panel = try await evnia.poll()
     let baseline = try #require(try await evnia.details(.lighting, on: panel).lighting)
     monitor.leaveStrayReply(staticModeReply)
-    await #expect(throws: (any Error).self) {
+    await #expect(throws: ChangeFailure.refused(.unreadable(.invalidReply))) {
         try await evnia.setRear(.effect(.starryNight), baseline: baseline, on: panel)
     }
     #expect(monitor.sets.isEmpty)

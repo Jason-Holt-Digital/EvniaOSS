@@ -81,7 +81,7 @@ struct WireScenario: Sendable, CustomTestStringConvertible {
             try await run(WireBench(evnia: evnia, monitor: monitor), panel)
             return monitor.transcript + ["→ ok"]
         } catch {
-            return monitor.transcript + ["→ \(error)"]
+            return monitor.transcript + ["→ \(error)".replacing("EvniaKit.", with: "")]
         }
     }
 }

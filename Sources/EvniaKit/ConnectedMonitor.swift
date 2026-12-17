@@ -16,10 +16,12 @@ enum GetWait {
 }
 
 /// The monitor as found at the start of one operation, bound to that target over one link.
-struct ConnectedMonitor {
+final class ConnectedMonitor {
     let target: Target
     private let transport: any DDCTransport
     private let link: any DDCLink
+    /// Set as soon as a Set write starts, even one that then throws: its bytes may have reached the Monitor.
+    private(set) var sendAttempted = false
 
     init(over transport: any DDCTransport) throws {
         target = try transport.locate()
@@ -32,6 +34,7 @@ struct ConnectedMonitor {
     }
 
     func send(_ frame: [UInt8], settle: Duration) throws(MonitorError) {
+        sendAttempted = true
         try link.write(frame, settle: settle)
     }
 

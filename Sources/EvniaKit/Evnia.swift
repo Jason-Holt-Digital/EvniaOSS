@@ -107,36 +107,48 @@ extension Evnia: PanelDevice {
         return result
     }
 
-    package func selectProfile(_ requested: Int, on snapshot: PanelSnapshot) async throws -> PanelSnapshot {
+    private func connect(to snapshot: PanelSnapshot) throws -> ConnectedMonitor {
         let monitor = try connect()
         guard monitor.target == snapshot.target else { throw MonitorError.connectionChanged }
-        try ProfileChange(requested: requested).perform(from: snapshot.profile, on: monitor)
-        // A preset can change slider values and locks. Never reapply the previous levels.
-        let fresh = try poll(on: monitor)
-        guard fresh.profile == requested else { throw MonitorError.updateNotConfirmed }
-        return fresh
+        return monitor
+    }
+
+    /// Runs one Change on the Target the user saw. Its steps' errors come out as `ChangeFailure`.
+    private func change<T>(on snapshot: PanelSnapshot, _ work: (ConnectedMonitor) throws -> T) throws -> T {
+        let monitor: ConnectedMonitor
+        do { monitor = try connect(to: snapshot) } catch { throw ChangeFailure.classify(error, sent: false) }
+        do { return try work(monitor) } catch { throw ChangeFailure.classify(error, sent: monitor.sendAttempted) }
+    }
+
+    package func selectProfile(_ requested: Int, on snapshot: PanelSnapshot) async throws -> PanelSnapshot {
+        try change(on: snapshot) { monitor in
+            try ProfileChange(requested: requested).perform(from: snapshot.profile, on: monitor)
+            // A preset can change slider values and locks. Never reapply the previous levels.
+            let fresh = try poll(on: monitor)
+            guard fresh.profile == requested else { throw MonitorError.updateNotConfirmed }
+            return fresh
+        }
     }
 
     package func change(_ level: Level, by edit: Edit, on snapshot: PanelSnapshot) throws -> Int {
-        let monitor = try connect()
-        guard monitor.target == snapshot.target else { throw MonitorError.connectionChanged }
-        if level != .volume {
-            let checks: [Item] = level == .brightness ? [.mbr, .mbrSync, .profile] : [.profile]
-            let modes = try Readouts.checked(checks, read: monitor.detail)
-            guard modes[.profile] == snapshot.profile, modes.availability(level) == .editable
-            else { throw MonitorError.unsafeBaseline }
+        try change(on: snapshot) { monitor in
+            if level != .volume {
+                let checks: [Item] = level == .brightness ? [.mbr, .mbrSync, .profile] : [.profile]
+                let modes = try Readouts.checked(checks, read: monitor.detail)
+                guard modes[.profile] == snapshot.profile else { throw Refusal.staleBaseline }
+                guard modes.availability(level) == .editable else { throw Refusal.notAllowed }
+            }
+            let value = try level.apply(edit, on: monitor)
+            if level == .volume {
+                let mute = try monitor.detail(.mute)
+                guard Item.mute.accepts(mute) else { throw MonitorError.invalidReply }
+            }
+            return value
         }
-        let value = try level.apply(edit, on: monitor)
-        if level == .volume {
-            let mute = try monitor.detail(.mute)
-            guard Item.mute.accepts(mute) else { throw MonitorError.invalidReply }
-        }
-        return value
     }
 
     package func details(_ page: DetailPage, on snapshot: PanelSnapshot) async throws -> Readouts {
-        let monitor = try connect()
-        guard monitor.target == snapshot.target else { throw MonitorError.connectionChanged }
+        let monitor = try connect(to: snapshot)
         let values: Readouts
         switch page {
         case .lighting: values = try Readouts(values: [:], lighting: monitor.lighting())
@@ -147,17 +159,12 @@ extension Evnia: PanelDevice {
     }
 
     package func apply(_ change: DetailChange, baseline: Readouts, on snapshot: PanelSnapshot) async throws -> Reading {
-        let monitor = try connect()
-        guard monitor.target == snapshot.target else { throw MonitorError.connectionChanged }
-        return try change.perform(baseline: baseline, on: monitor)
+        try self.change(on: snapshot) { try change.perform(baseline: baseline, on: $0) }
     }
 
     package func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot,
                          on snapshot: PanelSnapshot) async throws -> AmbiglowSnapshot {
-        guard supportsLightingEdits else { throw MonitorError.unsupported }
-        let monitor = try connect()
-        guard monitor.target == snapshot.target else { throw MonitorError.connectionChanged }
-        return try monitor.setRear(change, baseline: baseline)
+        try self.change(on: snapshot) { try $0.setRear(change, baseline: baseline) }
     }
 }
 

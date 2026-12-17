@@ -8,7 +8,7 @@ private final class IntentDisplay {
     var brightness = 52
     var reads = 0
     var requested: [Int] = []
-    var failure: MonitorError?
+    var failure: (any Error)?
     var ignoreWrite = false
 
     var actions: EvniaBrightnessActions {
@@ -108,6 +108,26 @@ struct BrightnessIntentTests {
             await #expect(throws: expected) { try await f.set(42) }
             #expect(expected.errorDescription?.isEmpty == false)
         }
+        #expect(f.requested.isEmpty)
+    }
+
+    @Test func changeFailuresMapToWhatTheShortcutSays() async {
+        let f = IntentDisplay()
+        let failures: [(ChangeFailure, BrightnessShortcutError)] = [
+            (.refused(.notAllowed), .locked), (.refused(.staleBaseline), .locked),
+            (.refused(.outOfRange), .outOfRange), (.refused(.unsupported), .unavailable),
+            (.refused(.disconnected(.connectionChanged)), .changed),
+            (.refused(.disconnected(.targetMissing)), .unavailable),
+            (.refused(.unreadable(.invalidReply)), .unavailable),
+            (.unconfirmed(.updateNotConfirmed), .notConfirmed), (.unconfirmed(.connectionChanged), .changed),
+            (.unconfirmed(.transport(-1)), .notConfirmed), (.unconfirmed(nil), .notConfirmed),
+        ]
+        for (failure, expected) in failures {
+            f.failure = failure
+            await #expect(throws: expected, "\(failure)") { try await f.set(42) }
+        }
+        f.failure = ChangeFailure.refused(.cancelled)
+        await #expect(throws: CancellationError.self) { try await f.set(42) }
         #expect(f.requested.isEmpty)
     }
 

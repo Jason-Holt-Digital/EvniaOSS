@@ -80,7 +80,7 @@ struct HostTests {
         await #expect(throws: MonitorError.busy) { try await model.setBrightnessAndConfirm(1) }
         try await settle(model)
         await device.lock()
-        await #expect(throws: MonitorError.unsafeBaseline) { try await model.setBrightnessAndConfirm(50) }
+        await #expect(throws: ChangeFailure.refused(.notAllowed)) { try await model.setBrightnessAndConfirm(50) }
         #expect(try await model.freshBrightness() == 35)
         #expect(!model.adjustBrightness(displayID: 27, step: 1))
         #expect(await device.edits == [.absolute(28), .absolute(35)])

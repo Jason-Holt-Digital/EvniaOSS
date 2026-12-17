@@ -58,19 +58,19 @@ private let mbrQuery: [UInt8] = [0x84, 1, 0xE2, 0xA0, 0x02, 0xFA]
         let (monitor, evnia, panel) = try await connected {
             if let previous { $0[.profile]?.current = previous } else { $0[.profile] = nil }
         }
-        await #expect(throws: MonitorError.unsafeBaseline) { try await evnia.selectProfile(1, on: panel) }
+        await #expect(throws: ChangeFailure.refused(.notAllowed)) { try await evnia.selectProfile(1, on: panel) }
         #expect(monitor.sets.isEmpty)
     }
     for stale in [SimulatedMonitor.Setting(current: 14, maximum: 31), .init(current: 31, maximum: 255),
                   .init(current: 32, maximum: 31)] {
         let (monitor, evnia, panel) = try await connected()
         monitor[.profile] = stale
-        await #expect(throws: MonitorError.unsafeBaseline) { try await evnia.selectProfile(1, on: panel) }
+        await #expect(throws: ChangeFailure.refused(.staleBaseline)) { try await evnia.selectProfile(1, on: panel) }
         #expect(monitor.sets.isEmpty)
     }
     let (monitor, evnia, panel) = try await connected()
     monitor.ignoresSets = true
-    await #expect(throws: MonitorError.updateNotConfirmed) { try await evnia.selectProfile(1, on: panel) }
+    await #expect(throws: ChangeFailure.unconfirmed(.updateNotConfirmed)) { try await evnia.selectProfile(1, on: panel) }
     #expect(monitor.sets.count == 1)
 }
 
@@ -132,7 +132,7 @@ func settingChangesSendOneTypedFrameAndConfirm(_ index: Int) async throws {
 
     let (ignoring, ignoringEvnia, ignoringPanel, ignoringBaseline) = try await prepared()
     ignoring.ignoresSets = true
-    await #expect(throws: MonitorError.updateNotConfirmed) {
+    await #expect(throws: ChangeFailure.unconfirmed(.updateNotConfirmed)) {
         try await ignoringEvnia.apply(change, baseline: ignoringBaseline, on: ignoringPanel)
     }
     #expect(ignoring.sets.count == 1)
@@ -143,7 +143,7 @@ func settingChangesSendOneTypedFrameAndConfirm(_ index: Int) async throws {
     let stale = SimulatedMonitor.reply(to: item.rawValue, echo: item.extended ? 0xE2 : item.code,
                                        setting: .init(current: previous, maximum: max))
     once(lagging, after: frame) { lagging.leaveStrayReply(stale) }
-    let lagError: MonitorError = item.extended ? .invalidReply : .updateNotConfirmed
+    let lagError = ChangeFailure.unconfirmed(item.extended ? .invalidReply : .updateNotConfirmed)
     await #expect(throws: lagError) {
         try await laggingEvnia.apply(change, baseline: laggingBaseline, on: laggingPanel)
     }
@@ -151,34 +151,34 @@ func settingChangesSendOneTypedFrameAndConfirm(_ index: Int) async throws {
 }
 
 @Test func settingChangesRefuseLockedPresetsUnknownValuesAndChangesElsewhere() async throws {
-    let refused: [(DetailChange, [Item: UInt16], MonitorError)] = [
-        (.sRGB(true), [.profile: 14], .unsafeBaseline),
-        (.temperature(4), [.profile: 11], .unsafeBaseline),
+    let refused: [(DetailChange, [Item: UInt16], Refusal)] = [
+        (.sRGB(true), [.profile: 14], .notAllowed),
+        (.temperature(4), [.profile: 11], .notAllowed),
         (.temperature(11), [:], .unsupported),
         (.temperature(9), [:], .unsupported),
-        (.smartContrast(true), [.profile: 32], .unsafeBaseline),
-        (.smartContrast(true), [.multiView: 0x100], .unsafeBaseline),
-        (.smartContrast(true), [.sniper: 1], .unsafeBaseline),
-        (.smartContrast(true), [.mbr: 5], .unsafeBaseline),
-        (.shadowBoost(1), [.profile: 32], .unsafeBaseline),
-        (.crosshair(1), [.multiView: 0x200], .unsafeBaseline),
+        (.smartContrast(true), [.profile: 32], .notAllowed),
+        (.smartContrast(true), [.multiView: 0x100], .notAllowed),
+        (.smartContrast(true), [.sniper: 1], .notAllowed),
+        (.smartContrast(true), [.mbr: 5], .notAllowed),
+        (.shadowBoost(1), [.profile: 32], .notAllowed),
+        (.crosshair(1), [.multiView: 0x200], .notAllowed),
         (.crosshair(3), [:], .outOfRange),
         (.transparency(5), [:], .outOfRange),
         (.timeout(-1), [:], .outOfRange),
     ]
-    for (change, overrides, error) in refused {
+    for (change, overrides, refusal) in refused {
         let (monitor, evnia, panel) = try await connected { monitor in
             for (item, value) in overrides { monitor[item]?.current = value }
         }
         let baseline = try await evnia.details(try #require(page(for: change)), on: panel)
-        await #expect(throws: error, "\(change)") { try await evnia.apply(change, baseline: baseline, on: panel) }
+        await #expect(throws: ChangeFailure.refused(refusal), "\(change)") { try await evnia.apply(change, baseline: baseline, on: panel) }
         #expect(monitor.sets.isEmpty, "\(change)")
     }
     for (change, item, elsewhere): (DetailChange, Item, UInt16) in [(.transparency(1), .transparency, 3), (.mute(true), .mute, 1)] {
         let (monitor, evnia, panel) = try await connected()
         let baseline = try await evnia.details(try #require(page(for: change)), on: panel)
         monitor[item]?.current = elsewhere
-        await #expect(throws: MonitorError.connectionChanged) { try await evnia.apply(change, baseline: baseline, on: panel) }
+        await #expect(throws: ChangeFailure.refused(.staleBaseline)) { try await evnia.apply(change, baseline: baseline, on: panel) }
         #expect(monitor.sets.isEmpty)
     }
 }

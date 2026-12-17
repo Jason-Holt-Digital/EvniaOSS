@@ -11,8 +11,7 @@ enum OperationFailure: Equatable {
     case unconfirmed
 
     init(_ error: any Error) {
-        if let reason = error as? MonitorError,
-           [.connectionChanged, .ambiguousTarget, .targetMissing, .serviceUnavailable].contains(reason) {
+        if let reason = (error as? ChangeFailure)?.reason ?? error as? MonitorError, reason.disconnects {
             self = .disconnected(reason)
         } else {
             self = .unconfirmed
