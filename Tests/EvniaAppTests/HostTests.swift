@@ -38,6 +38,14 @@ private actor Monitor: PanelDevice {
         if let fail { throw fail }
         return try demo.apply(change, baseline: baseline)
     }
+
+    var applied: [Item] = []
+    func apply(_ change: DetailChange, baseline: Readouts, on snapshot: PanelSnapshot) async throws -> Reading {
+        applied.append(change.item)
+        try await Task.sleep(for: .milliseconds(50))
+        guard let reading = baseline.values[change.item] else { throw MonitorError.invalidReply }
+        return reading
+    }
     #endif
 
     init(fail: MonitorError? = nil) { self.fail = fail }
@@ -214,6 +222,31 @@ struct HostTests {
         try await settle(model)
         #expect(model.lighting == original && !model.unconfirmed(.lighting))
         #expect(await device.changes == 1)
+    }
+
+    @Test func settingChangesDoNotOverlapRefreshOrShortcuts() async throws {
+        let device = Monitor()
+        let model = PanelModel(device: device)
+        model.refresh()
+        try await settle(model)
+        let baseline = try await model.details(.audio)
+        let stale = model.revision
+        model.refresh()
+        await #expect(throws: MonitorError.busy) { try await model.change(.mute(true), baseline: baseline, revision: stale) }
+        try await settle(model)
+        let revision = model.revision
+        let saving = Task { try await model.change(.mute(true), baseline: baseline, revision: revision) }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !model.isRunning(.setting) {
+            try #require(ContinuousClock.now < deadline)
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        model.refresh()
+        #expect(!model.isRunning(.refresh))
+        await #expect(throws: MonitorError.busy) { try await model.freshBrightness() }
+        _ = try await saving.value
+        #expect(model.revision == revision)
+        #expect(await device.applied == [.mute])
     }
     #endif
 

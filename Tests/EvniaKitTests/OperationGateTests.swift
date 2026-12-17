@@ -6,12 +6,12 @@ struct OperationGateTests {
     // (refresh, level, profile, shortcut, lighting, setting). s starts alongside, x is refused,
     // p starts and replaces the running refresh.
     private static let table: [MonitorOperation: String] = [
-        .refresh:  "p x x x x s",
+        .refresh:  "p x x x x x",
         .level:    "p s x x s s",
         .profile:  "x x x x x x",
-        .shortcut: "p x x x x s",
+        .shortcut: "p x x x x x",
         .lighting: "x s x x x s",
-        .setting:  "s s x s s x",
+        .setting:  "x s x x s x",
     ]
 
     @Test(arguments: MonitorOperation.allCases)
