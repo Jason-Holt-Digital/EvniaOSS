@@ -35,7 +35,7 @@ Click the monitor icon in the menu bar to open the panel.
   <img src="docs/screenshots/settings.png" alt="Settings: brightness keys and open at login" width="346">
 - **Shortcuts.** Get Evnia Brightness and Set Evnia Brightness actions for the Shortcuts app.
 
-<img src="docs/screenshots/ambiglow-effects.png" alt="Ambiglow effects menu" width="300">
+<img src="docs/screenshots/ambiglow-effect-menu.png" alt="Ambiglow effect menu in the menu bar panel" width="347">
 
 ### How well each feature is tested
 
