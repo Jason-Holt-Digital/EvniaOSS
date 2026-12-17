@@ -43,19 +43,21 @@ import Testing
     }
 }
 
-@Test func neverWriteListRefusesBeforeAnyByteIsSent() throws {
-    for code in NeverWriteList.codes {
-        let monitor = SimulatedMonitor()
-        let connected = try ConnectedMonitor(over: monitor)
-        let frame =
-            code > 0xFF
-            ? DDC.adjustment(code: UInt8(code & 0xFF), extended: true, to: 1)
-            : DDC.adjustment(code: UInt8(code), extended: false, to: 1)
-        #expect(NeverWriteList.setCode(frame) == code)
-        #expect(throws: MonitorError.unsupported) { try connected.send(frame, settle: .milliseconds(100)) }
-        #expect(!connected.sendAttempted)
-        #expect(monitor.sets.isEmpty, "\(String(code, radix: 16)) reached the wire")
-    }
+@Test(arguments: NeverWriteList.codes)
+func neverWriteListRefusesBeforeAnyByteIsSent(code: UInt32) throws {
+    let monitor = SimulatedMonitor()
+    let connected = try ConnectedMonitor(over: monitor)
+    let frame =
+        code > 0xFF
+        ? DDC.adjustment(code: UInt8(code & 0xFF), extended: true, to: 1)
+        : DDC.adjustment(code: UInt8(code), extended: false, to: 1)
+    #expect(NeverWriteList.setCode(frame) == code)
+    #expect(throws: MonitorError.unsupported) { try connected.send(frame, settle: .milliseconds(100)) }
+    #expect(!connected.sendAttempted)
+    #expect(monitor.sets.isEmpty)
+}
+
+@Test func aSetWithAnUnreadableCodeIsRefused() throws {
     let monitor = SimulatedMonitor()
     let connected = try ConnectedMonitor(over: monitor)
     #expect(throws: MonitorError.unsupported) { try connected.send([0x83, 0x03, 0x10, 0x00, 0x00], settle: .zero) }
