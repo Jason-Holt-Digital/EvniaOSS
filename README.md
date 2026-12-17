@@ -1,10 +1,10 @@
-# Evnia for Mac
+# EvniaOSS
 
-A small menu bar app for controlling a Philips Evnia monitor from macOS: brightness, contrast, volume, SmartImage picture modes and Ambiglow rear lighting, without the Windows-only Precision Center.
+An open-source menu bar app for Philips Evnia monitors on macOS. It controls brightness, contrast, volume, SmartImage picture modes and Ambiglow rear lighting, without the Windows-only Precision Center.
 
-![Evnia menu bar panel](docs/screenshots/menu.png)
+![EvniaOSS menu bar panel](docs/screenshots/menu.png)
 
-> **Unofficial.** Evnia for Mac is an independent project. It is not made, endorsed or supported by Philips, MMD or TPV. Philips, Evnia, Ambiglow and SmartImage are trademarks of their owners.
+> **Unofficial.** EvniaOSS is an independent project. It is not made, endorsed or supported by Philips, MMD or TPV. Philips, Evnia, Ambiglow and SmartImage are trademarks of their owners.
 >
 > **Tested on one monitor:** the Philips Evnia 34M2C5601QA, connected over USB-C to a MacBook Pro (M2 Max) on macOS 27. Other Evnia models, cables, docks and Macs may behave differently or not work at all.
 
@@ -39,13 +39,13 @@ The untested features use the same codes the monitor reports and pass simulated 
 
 ## Install
 
-1. Download `Evnia-<version>.dmg` from the [latest release](../../releases/latest).
-2. Open the DMG and drag **Evnia** into **Applications**.
-3. Open Evnia from Applications. It has no Dock icon; look for the monitor icon in the menu bar.
+1. Download `EvniaOSS-<version>.dmg` from the [latest release](https://github.com/Jason-Holt-Digital/EvniaOSS/releases/latest).
+2. Open the DMG and drag **EvniaOSS** into **Applications**.
+3. Open EvniaOSS from Applications. It has no Dock icon; look for the monitor icon in the menu bar.
 
 The app is signed with a Developer ID and notarized by Apple, so macOS opens it without warnings.
 
-**Accessibility permission is only needed for brightness keys.** If you turn that option on, macOS asks you to allow Evnia under System Settings → Privacy & Security → Accessibility. Evnia uses it to find which display the active window is on and to handle the brightness keys. It does not record what you type. Everything else works without it.
+**Accessibility permission is only needed for brightness keys.** If you turn that option on, macOS asks you to allow EvniaOSS under System Settings → Privacy & Security → Accessibility. EvniaOSS uses it to find which display the active window is on and to handle the brightness keys. It does not record what you type. Everything else works without it.
 
 <img src="docs/screenshots/brightness-keys.png" alt="Brightness keys setting" width="370">
 
@@ -57,9 +57,9 @@ The app is signed with a Developer ID and notarized by Apple, so macOS opens it 
 
 ## Safety
 
-- Evnia never updates firmware, never sends a factory or settings reset, and never powers the monitor off.
+- EvniaOSS never updates firmware, never sends a factory or settings reset, and never powers the monitor off.
 - It does not change input, USB-C mode, KVM, MultiView or scaling, because a wrong value there can drop the picture or your keyboard. Use the monitor's own menu for those.
-- After every change Evnia reads the setting back. If the monitor doesn't confirm, the panel hides the uncertain value until you refresh (⌘R). It does not retry or try to undo the change.
+- After every change EvniaOSS reads the setting back. If the monitor doesn't confirm, the panel hides the uncertain value until you refresh (⌘R). It does not retry or try to undo the change.
 - Don't run another display control tool (such as MonitorControl or BetterDisplay) on the same monitor at the same time.
 
 ## Build from source
@@ -70,8 +70,8 @@ Requires Xcode 27 and Swift 6.3 or newer.
 sh build-app.sh
 ```
 
-This prints the path to an ad-hoc signed `Evnia.app`. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for previews, tests and the read-only diagnostic, and [docs/RELEASING.md](docs/RELEASING.md) for building a signed release.
+This prints the path to an ad-hoc signed `EvniaOSS.app`. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for previews, tests and the read-only diagnostic, and [docs/RELEASING.md](docs/RELEASING.md) for building a signed release.
 
 ## Licence
 
-To be decided. See [LICENSE](LICENSE). The DDC/CI transport was informed by [m1ddc](https://github.com/waydabber/m1ddc) (MIT); see [NOTICE.md](NOTICE.md).
+[MIT](LICENSE), © Jason Holt Digital, LLC. The DDC/CI transport was informed by [m1ddc](https://github.com/waydabber/m1ddc) (MIT); see [NOTICE.md](NOTICE.md).

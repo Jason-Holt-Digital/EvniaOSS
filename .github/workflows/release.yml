@@ -1,0 +1,106 @@
+# Signed and notarized DMG on an Instabox Mac runner, attached to a draft
+# GitHub release. scripts/release.sh does the work, as it does on a Mac; this
+# job only supplies the Developer ID certificate and the notary key.
+#
+# Push a tag v<version> matching Info.plist, or dispatch with an existing tag.
+# Publishing the draft stays a manual step on GitHub.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build, e.g. v0.4.0
+        required: true
+        type: string
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  XCODE_VERSION: '27.2'
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  release:
+    name: Signed DMG
+    runs-on: instabox-macos
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          for app in /Applications/Xcode*.app; do
+            if [ "$(defaults read "$app/Contents/Info" CFBundleShortVersionString)" = "$XCODE_VERSION" ]; then
+              echo "DEVELOPER_DIR=$app/Contents/Developer" >> "$GITHUB_ENV"
+              echo "Using $app"
+              exit 0
+            fi
+          done
+          echo "Xcode $XCODE_VERSION is not on this image:" >&2
+          ls -d /Applications/Xcode*.app >&2
+          exit 1
+
+      - name: Check the tag matches Info.plist
+        run: |
+          set -euo pipefail
+          version="$(plutil -extract CFBundleShortVersionString raw Info.plist)"
+          [ "$TAG" = "v$version" ] || { echo "Tag $TAG does not match Info.plist version $version." >&2; exit 1; }
+
+      - name: Import Developer ID certificate
+        env:
+          CERT_P12: ${{ secrets.MACOS_DEVELOPER_ID_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${CERT_P12:?is empty or unset}"
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          (umask 077 && printf '%s' "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12")
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain"
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          security find-identity -v -p codesigning "$keychain"
+
+      - name: Build, notarize and draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_NOTARY_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_NOTARY_ISSUER_ID }}
+          NOTARY_KEY: ${{ secrets.APP_STORE_CONNECT_NOTARY_KEY }}
+        run: |
+          set -euo pipefail
+          export ASC_PRIVATE_KEY_PATH="$RUNNER_TEMP/notary.p8"
+          (umask 077 && printf '%s' "$NOTARY_KEY" > "$ASC_PRIVATE_KEY_PATH")
+          sh scripts/release.sh --release "$GITHUB_REPOSITORY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ env.TAG }}
+          path: |
+            dist/*/*.dmg
+            dist/*/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove signing material
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/notary.p8"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true

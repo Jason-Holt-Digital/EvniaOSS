@@ -1,49 +1,66 @@
 # Releasing
 
-Releases are built locally on a Mac that has the Developer ID Application certificate for Jason Holt Digital, LLC (Y5X2KD296P) in its keychain.
-
-## One-time setup
-
-Store notarization credentials in the keychain, so they never live in the repository:
-
-```sh
-xcrun notarytool store-credentials evnia-notary \
-    --key /path/to/AuthKey_XXXXXXXXXX.p8 --key-id XXXXXXXXXX --issuer <issuer-uuid>
-```
-
-An app-specific password works too (`--apple-id`, `--team-id Y5X2KD296P`, `--password`).
-
-Sign in to GitHub with `gh auth login` if you want the script to create the draft release.
+Signed releases come from `scripts/release.sh`. The Release workflow runs it on an Instabox Mac runner; you can also run it on a Mac that has the Developer ID Application certificate for Jason Holt Digital, LLC (Y5X2KD296P) in its keychain.
 
 ## Cut a release
 
-1. Set `CFBundleShortVersionString` and increase `CFBundleVersion` in `Info.plist`.
-2. Commit, then tag and push: `git tag v0.4.0 && git push origin main v0.4.0`.
-3. Run:
+1. Set `CFBundleShortVersionString` and increase `CFBundleVersion` in `Info.plist`, then merge to `main`.
+2. Tag and push: `git tag v0.4.0 && git push origin v0.4.0`.
+3. The Release workflow builds, signs, notarizes and staples the app and the DMG, then creates a **draft** GitHub release with `EvniaOSS-<version>.dmg` and `SHA256SUMS.txt`. It fails if the tag doesn't match `Info.plist`.
+4. Review the draft on GitHub, edit the notes, then publish it.
 
-   ```sh
-   NOTARY_PROFILE=evnia-notary sh scripts/release.sh --release OWNER/NAME
-   ```
+To rebuild an existing tag, run the Release workflow from the Actions tab with that tag. Delete the old draft first, because `gh release create` refuses a duplicate.
 
-   Leave out `--release OWNER/NAME` to build without touching GitHub.
+### Repository secrets
 
-The script refuses to run with uncommitted changes. It then:
+| Secret | Contents |
+|---|---|
+| `MACOS_DEVELOPER_ID_CERT_P12` | Base64 of a .p12 export of the Developer ID Application certificate and its private key |
+| `MACOS_DEVELOPER_ID_CERT_PASSWORD` | The .p12 export password |
+| `APP_STORE_CONNECT_NOTARY_KEY_ID` | App Store Connect API key ID |
+| `APP_STORE_CONNECT_NOTARY_ISSUER_ID` | App Store Connect issuer ID |
+| `APP_STORE_CONNECT_NOTARY_KEY` | Contents of the matching `AuthKey_<id>.p8` |
 
-1. Runs the simulated test suite, then builds the release app with `build-app.sh` (warnings are errors).
+The workflow uses the built-in `GITHUB_TOKEN` to create the draft release. No provisioning profile is needed: the app uses no restricted entitlements.
+
+## Release from a Mac
+
+Store notarization credentials in the keychain once:
+
+```sh
+xcrun notarytool store-credentials evniaoss-notary \
+    --key /path/to/AuthKey_XXXXXXXXXX.p8 --key-id XXXXXXXXXX --issuer <issuer-uuid>
+```
+
+Then, from a clean checkout of the tag:
+
+```sh
+NOTARY_PROFILE=evniaoss-notary sh scripts/release.sh --release Jason-Holt-Digital/EvniaOSS
+```
+
+Leave out `--release …` to build without touching GitHub. Instead of `NOTARY_PROFILE` you can set `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_PRIVATE_KEY_PATH`; `SIGN_IDENTITY` overrides the signing identity.
+
+## What the script does
+
+It refuses to run with uncommitted changes, then:
+
+1. Runs the simulated test suite and builds the release app with `build-app.sh` (warnings are errors).
 2. Signs it with the Developer ID, hardened runtime and a secure timestamp.
 3. Notarizes the app and staples the ticket.
-4. Packs it into `Evnia-<version>.dmg` with an Applications shortcut, signs, notarizes and staples the DMG.
+4. Packs it into `EvniaOSS-<version>.dmg` with an Applications shortcut, then signs, notarizes and staples the DMG.
 5. Checks both with `spctl` and `stapler validate`.
 6. Writes `SHA256SUMS.txt`.
-7. With `--release`, creates a **draft** GitHub release for the existing tag `v<version>` with the DMG and checksums attached.
+7. With `--release`, creates a draft GitHub release for the existing tag `v<version>`.
 
-Output goes to `dist/<version>/`, which git ignores. Review the draft on GitHub, edit the notes, then publish it.
+Output goes to `dist/<version>/`, which git ignores.
 
-`SIGN_IDENTITY` overrides the signing identity. Instead of `NOTARY_PROFILE` you can set `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_PRIVATE_KEY_PATH`.
+## Pull requests
+
+The CI workflow runs the simulated tests and an unsigned release build on an Instabox Mac runner. It uses no secrets.
 
 ## Screenshots
 
-README images live in `docs/screenshots/`. Refresh them for a new version with:
+README images live in `docs/screenshots/`. Refresh them with:
 
 ```sh
 sh scripts/capture-screenshots.sh --live     # menu panel from the running app (reads the monitor, never writes)

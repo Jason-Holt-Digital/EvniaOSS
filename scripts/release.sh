@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build, sign, notarize and package Evnia, then optionally open a draft GitHub release.
+# Build, sign, notarize and package the app, then optionally open a draft GitHub release.
 #
 #   sh scripts/release.sh                 build and notarize into dist/
 #   sh scripts/release.sh --release OWNER/NAME   also create a draft release
@@ -35,6 +35,7 @@ notarize() {
     grep -q 'status: Accepted' "$dist/notary.log"
 }
 
+name="$(plutil -extract CFBundleName raw Info.plist)"
 version="$(plutil -extract CFBundleShortVersionString raw Info.plist)"
 tag="v$version"
 dist="dist/$version"
@@ -43,8 +44,8 @@ mkdir -p "$dist"
 
 swift test --jobs 3
 app="$(sh build-app.sh release | tail -n 1)"
-ditto "$app" "$dist/Evnia.app"
-app="$dist/Evnia.app"
+ditto "$app" "$dist/$name.app"
+app="$dist/$name.app"
 
 codesign --force --options runtime --timestamp --sign "$identity" "$app"
 codesign --verify --strict --deep "$app"
@@ -56,10 +57,10 @@ xcrun stapler staple "$app"
 
 stage="$dist/dmg"
 mkdir "$stage"
-ditto "$app" "$stage/Evnia.app"
+ditto "$app" "$stage/$name.app"
 ln -s /Applications "$stage/Applications"
-dmg="$dist/Evnia-$version.dmg"
-hdiutil create -quiet -volname "Evnia $version" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg"
+dmg="$dist/$name-$version.dmg"
+hdiutil create -quiet -volname "$name $version" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg"
 rm -rf "$stage"
 codesign --force --timestamp --sign "$identity" "$dmg"
 notarize "$dmg"
@@ -69,16 +70,16 @@ spctl -a -vv -t exec "$app"
 spctl -a -vv -t open --context context:primary-signature "$dmg"
 xcrun stapler validate "$dmg"
 
-(cd "$dist" && shasum -a 256 "Evnia-$version.dmg" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+(cd "$dist" && shasum -a 256 "$name-$version.dmg" > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
 if [ -n "$repo" ]; then
     notes="$dist/notes.md"
     {
-        printf 'Evnia %s for Apple silicon Macs on macOS 26 or newer.\n\n' "$version"
+        printf '%s %s, an unofficial menu bar app for Philips Evnia monitors. Apple silicon, macOS 26 or newer.\n\n' "$name" "$version"
         printf 'Signed with Developer ID and notarized by Apple.\n\n'
         printf 'SHA-256: `%s`\n' "$(cut -d ' ' -f 1 "$dist/SHA256SUMS.txt")"
     } > "$notes"
     gh release create "$tag" "$dmg" "$dist/SHA256SUMS.txt" --repo "$repo" \
-        --draft --verify-tag --title "Evnia $version" --notes-file "$notes"
+        --draft --verify-tag --title "$name $version" --notes-file "$notes"
 fi
 printf '%s\n' "$dmg"
