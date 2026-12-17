@@ -117,7 +117,8 @@ public struct AmbiglowSnapshot: Equatable, Sendable {
 }
 
 /// Reads and changes Ambiglow on one connected Monitor. It owns the read order, Marker reads,
-/// Pre-read, Settle waits, Readback and logging, so one call is one safe Ambiglow Operation.
+/// Pre-read, Effect confirmation, Settle waits, Readback and logging, so one call is one safe
+/// Ambiglow Operation.
 struct Ambiglow {
     let monitor: ConnectedMonitor
 
@@ -178,7 +179,7 @@ struct Ambiglow {
     private func perform(_ change: LightingChange, from baseline: AmbiglowSnapshot) throws -> AmbiglowSnapshot {
         guard change.allowed(on: baseline) else { throw MonitorError.unsupported }
         guard try read() == baseline else { throw MonitorError.unsafeBaseline }
-        if case .effect = change { try confirmEffect(baseline.mode, afterSet: false) }
+        if case .effect = change { try effectConfirmation(baseline.mode, afterSet: false) }
         try monitor.validate()
         try Task.checkCancellation()
         if change.matches(baseline, baseline: baseline) { return baseline }
@@ -188,18 +189,18 @@ struct Ambiglow {
         }
         lightLog.notice("send \(hex(change.setFrame), privacy: .public)")
         try monitor.send(change.setFrame, settle: settle)
-        if case .effect(let mode) = change { try confirmEffect(mode, afterSet: true) }
+        if case .effect(let mode) = change { try effectConfirmation(mode, afterSet: true) }
         let actual = try read()
         try monitor.validate()
         guard change.matches(actual, baseline: baseline) else { throw MonitorError.updateNotConfirmed }
         return actual
     }
 
-    private enum Step { case marker(Feature), effect }
+    private enum EffectConfirmationRead { case marker(Feature), effect }
 
-    private func confirmEffect(_ mode: AmbiglowMode, afterSet: Bool) throws {
+    private func effectConfirmation(_ mode: AmbiglowMode, afterSet: Bool) throws {
         // Alternating Marker reads make one- and two-reply lags visible across identical Effect reads.
-        let steps: [Step] = afterSet ? [.marker(.volume), .effect, .marker(.brightness), .effect, .marker(.volume)]
+        let steps: [EffectConfirmationRead] = afterSet ? [.marker(.volume), .effect, .marker(.brightness), .effect, .marker(.volume)]
                                      : [.marker(.brightness), .effect, .marker(.volume), .effect, .marker(.brightness)]
         for step in steps {
             try Task.checkCancellation()
@@ -209,7 +210,7 @@ struct Ambiglow {
                 try markerRead(feature)
             case .effect:
                 let reply = try monitor.exchange(AmbiglowItem.mode.getFrame, wait: .extended)
-                lightLog.info("marker mode: \(hex(reply), privacy: .public)")
+                lightLog.info("effect: \(hex(reply), privacy: .public)")
                 guard try AmbiglowItem.mode.current(reply) == mode.rawValue else { throw MonitorError.updateNotConfirmed }
             }
         }
