@@ -13,7 +13,7 @@ The Evnia 34M2C5601QA (PHLC461), whose **Settings**, **Locks** and replies were 
 _Avoid_: supported model (alone)
 
 **Unconfirmed model**:
-Any other Evnia: an EDID from PHL whose name follows the Evnia pattern, such as 42M2N8900 or 49M2C8900L. The app shows only the **Settings** its **Capabilities string** lists and changes only **Levels**.
+Any other Evnia: an EDID from PHL whose name follows the Evnia pattern of generation M2 or later, such as 42M2N8900 or 49M2C8900L. The app shows only the **Settings** its **Capabilities string** lists and changes only **Levels**. Users see it labelled "Experimental".
 _Avoid_: other model, limited model, unsupported model
 
 **Capabilities string**:
