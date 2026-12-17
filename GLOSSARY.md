@@ -54,6 +54,10 @@ _Avoid_: profile, picture mode, mode
 A **Setting** that the current **SmartImage preset** or another **Setting** makes read-only, with a reason the user can see. For example, Smart MBR locks brightness and EasyRead locks contrast.
 _Avoid_: restriction, disabled
 
+**View-only**:
+A **Setting** the app shows but never changes, because the **Monitor** is an **Unconfirmed model**. Its **Locks** are unknown, so it is not shown as locked. **Levels** are never view-only.
+_Avoid_: read-only, locked, disabled
+
 **Reading**:
 One reply from the **Monitor** for one **Setting**: its current value and its maximum.
 _Avoid_: measurement, readout, value
