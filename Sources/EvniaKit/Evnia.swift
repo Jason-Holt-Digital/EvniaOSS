@@ -110,8 +110,7 @@ extension Evnia: PanelDevice {
     package func selectProfile(_ requested: Int, on snapshot: PanelSnapshot) async throws -> PanelSnapshot {
         let monitor = try connect()
         guard monitor.target == snapshot.target else { throw MonitorError.connectionChanged }
-        try ProfileChange(requested: requested).perform(from: snapshot.profile,
-            read: { try monitor.detail(.profile) }, validate: monitor.validate, send: monitor.sendProfile)
+        try ProfileChange(requested: requested).perform(from: snapshot.profile, on: monitor)
         // A preset can change slider values and locks. Never reapply the previous levels.
         let fresh = try poll(on: monitor)
         guard fresh.profile == requested else { throw MonitorError.updateNotConfirmed }
@@ -150,7 +149,7 @@ extension Evnia: PanelDevice {
     package func apply(_ change: DetailChange, baseline: Readouts, on snapshot: PanelSnapshot) async throws -> Reading {
         let monitor = try connect()
         guard monitor.target == snapshot.target else { throw MonitorError.connectionChanged }
-        return try monitor.apply(change, baseline: baseline)
+        return try change.perform(baseline: baseline, on: monitor)
     }
 
     package func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot,
