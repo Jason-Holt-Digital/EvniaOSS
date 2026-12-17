@@ -62,9 +62,6 @@ struct Panel: View {
         .background {
             if opaque { Color(nsColor: .windowBackgroundColor) }
             else {
-                // The popover's glass takes on the brightness of what's behind it while its content keeps
-                // the system appearance, so labels lose contrast over very dark or light windows.
-                // A material follows the appearance instead.
                 Rectangle().fill(.thickMaterial)
                 if model.snapshot != nil {
                     RadialGradient(colors: [.indigo.opacity(0.13), .clear], center: .topLeading,
@@ -72,7 +69,6 @@ struct Panel: View {
                 }
             }
         }
-        .onDisappear { settings.showPreferences = false }
     }
 
     private func showSettings(_ show: Bool) {
