@@ -5,8 +5,20 @@ EvniaOSS controls one Philips Evnia monitor from a Mac over DDC/CI: picture leve
 ## The monitor and its connection
 
 **Monitor**:
-The one Philips Evnia 34M2C5601QA (PHLC461) the app controls.
+The one Philips Evnia the app controls: the **Confirmed model** when one is connected, otherwise one **Unconfirmed model**.
 _Avoid_: display, screen, panel, device
+
+**Confirmed model**:
+The Evnia 34M2C5601QA (PHLC461), whose **Settings**, **Locks** and replies were checked on a real unit. The app can change everything it offers.
+_Avoid_: supported model (alone)
+
+**Unconfirmed model**:
+Any other Evnia: an EDID from PHL whose name follows the Evnia pattern, such as 42M2N8900 or 49M2C8900L. The app shows only the **Settings** its **Capabilities string** lists and changes only **Levels**.
+_Avoid_: other model, limited model, unsupported model
+
+**Capabilities string**:
+The **Monitor**'s own list of the **VCP codes** it supports, with the values some of them take, read with Capabilities requests.
+_Avoid_: caps, feature list
 
 **Target**:
 The **Monitor** as found on one specific connection of this Mac. Any operation that started on one **Target** stops if the **Target** it finds is different.
@@ -83,6 +95,10 @@ _Avoid_: verify, confirmation read
 **Confirmed change**:
 A **Change** whose **Readback** matches the requested value.
 _Avoid_: successful write
+
+**Never-write list**:
+The **VCP codes** the app never sends a Set for on any model: **Settings** that can cut the picture or the keyboard, resets and power, and OLED panel care such as Pixel Refresh.
+_Avoid_: blocklist, denylist
 
 **Refused change**:
 A **Change** the app stopped before any Set write was attempted: it was not allowed or out of range, a **Pre-read** or **Guard read** did not match, a read failed, or it was cancelled. The **Monitor** is known to be unchanged, so the app says "Not changed" and keeps showing the last **Reading**. If the **Monitor** was **Disconnected**, the app says "Display disconnected" instead.
