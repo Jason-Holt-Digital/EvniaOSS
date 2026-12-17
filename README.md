@@ -1,8 +1,12 @@
+<!-- App icon: add docs/icon.png (256 px) above the title once the icon is final:
+<p align="center"><img src="docs/icon.png" alt="EvniaOSS icon" width="128"></p>
+-->
+
 # EvniaOSS
 
 An open-source menu bar app for Philips Evnia monitors on macOS. It controls brightness, contrast, volume, SmartImage picture modes, colour, gaming overlays and Ambiglow rear lighting, without the Windows-only Precision Center.
 
-<img src="docs/screenshots/menu.png" alt="EvniaOSS menu bar panel" width="370">
+<img src="docs/screenshots/menu-panel.png" alt="EvniaOSS menu bar panel" width="346">
 
 > **Unofficial.** EvniaOSS is an independent project. It is not made, endorsed or supported by Philips, MMD or TPV. Philips, Evnia, Ambiglow and SmartImage are trademarks of their owners.
 >
@@ -24,9 +28,13 @@ Click the monitor icon in the menu bar to open the panel.
 
   Settings the app can't change, such as input, USB and KVM, are shown read-only so you can see the current value. Each picker checks first whether the monitor's current mode allows the change (EasyRead and LowBlue lock colour, for example).
 
+  <img src="docs/screenshots/all-controls-ambiglow.png" alt="All controls, Ambiglow page" width="813">
+
   <img src="docs/screenshots/all-controls-picture.png" alt="All controls, Picture page" width="405"> <img src="docs/screenshots/all-controls-gaming.png" alt="All controls, Gaming page" width="405">
 - **Brightness keys (optional).** Turn this on in Settings and your keyboard's brightness keys adjust the Evnia in 5% steps whenever the active window is on it. Your other displays keep their normal behaviour.
 - **Open at login (optional)**, off by default.
+
+  <img src="docs/screenshots/settings.png" alt="Settings: brightness keys and open at login" width="346">
 - **Shortcuts.** Get Evnia Brightness and Set Evnia Brightness actions for the Shortcuts app.
 
 <img src="docs/screenshots/ambiglow-effects.png" alt="Ambiglow effects menu" width="300">
