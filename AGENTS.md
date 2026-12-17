@@ -3,7 +3,7 @@
 A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. Swift package whose one dependency is Sparkle (App updates), Apple silicon, macOS 26+, Swift 6.3+.
 
 - Domain words: [GLOSSARY.md](GLOSSARY.md). Use those terms in new names, comments, commits and PRs. Existing identifiers keep their names until a pull request renames them on purpose.
-- Decisions not to re-open: [docs/adr/](docs/adr/). [ADR 0001](docs/adr/0001-hardware-safety-rules.md) holds the hardware safety rules. [ADR 0002](docs/adr/0002-ddc-transport-port.md) puts all Monitor I/O behind one transport port.
+- Decisions not to re-open: [docs/adr/](docs/adr/). [ADR 0001](docs/adr/0001-hardware-safety-rules.md) holds the hardware safety rules. [ADR 0002](docs/adr/0002-ddc-transport-port.md) puts all Monitor I/O behind one transport port. [ADR 0003](docs/adr/0003-sparkle-app-updates.md) sets how App updates are found, signed and shipped.
 - User docs: [README.md](README.md). Previews and the Diagnostic: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Releases: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Safety
