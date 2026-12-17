@@ -1,0 +1,48 @@
+name: Bug report
+description: Something in EvniaOSS doesn't work on the Philips Evnia 34M2C5601QA.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For another Evnia model, use the "Another Evnia model" form instead.
+  - type: input
+    id: version
+    attributes:
+      label: EvniaOSS version
+      description: Select EvniaOSS in Applications and choose File → Get Info, for example 0.4.1.
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS version
+      description: For example MacBook Pro M2 Max, macOS 27.2.
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: How the monitor is connected
+      options:
+        - USB-C or Thunderbolt cable straight to the Mac
+        - HDMI straight to the Mac
+        - DisplayPort (USB-C to DisplayPort cable)
+        - Through a dock or hub
+        - Other (say below)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did and what happened
+      description: The steps, what you expected, and what the app or the monitor did instead.
+    validations:
+      required: true
+  - type: textarea
+    id: read
+    attributes:
+      label: Readings
+      description: |
+        Optional. Quit EvniaOSS and any other display tool, then run `/Applications/EvniaOSS.app/Contents/Helpers/evnia --read` and paste the output. It only reads.
+      render: text

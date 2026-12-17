@@ -94,7 +94,7 @@ Requires Xcode 27 and Swift 6.3 or newer.
 sh build-app.sh
 ```
 
-This prints the path to an ad-hoc signed `EvniaOSS.app`. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for previews, tests and the read-only diagnostic, and [docs/RELEASING.md](docs/RELEASING.md) for building a signed release.
+This prints the path to an ad-hoc signed `EvniaOSS.app`. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for previews, tests and the read-only diagnostic, and [docs/RELEASING.md](docs/RELEASING.md) for building a signed release. To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 

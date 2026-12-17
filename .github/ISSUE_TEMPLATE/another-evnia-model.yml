@@ -1,7 +1,7 @@
 name: Another Evnia model
 description: Ask for support for a Philips Evnia monitor other than the 34M2C5601QA, with a read-only display report.
 title: "Support for the Philips Evnia <model>"
-labels: ["enhancement"]
+labels: ["new model"]
 body:
   - type: markdown
     attributes:
