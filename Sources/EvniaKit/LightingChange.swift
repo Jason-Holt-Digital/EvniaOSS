@@ -64,8 +64,7 @@ package enum LightingChange: Sendable {
         try validate()
         try Task.checkCancellation()
         if matches(baseline, baseline: baseline) { return baseline }
-        let frame: [UInt8] = [0x86, 0x03, 0xE2, 0xA0, parameter.item.rawValue, 0, parameter.value]
-        try send(frame + [frame.reduce(0x6E ^ 0x51, ^)])
+        try send(parameter.item.setFrame(parameter.value))
         if case .effect(let mode) = self { try verifyMode(mode, after: true, probe: probe) }
         let actual = try read()
         try validate()
