@@ -33,7 +33,8 @@ final class MenuPanelWindow: NSPanel {
     override func cancelOperation(_ sender: Any?) { onClose?() }
 
     /// Opens the panel with its top edge just below `anchor`, centered on it and kept on `screen`.
-    func open(below anchor: NSRect, on screen: NSScreen?) {
+    /// With `key` false the panel shows without taking the keyboard from the user's app; a click in it makes it key.
+    func open(below anchor: NSRect, on screen: NSScreen?, key: Bool) {
         let size = contentViewController?.view.fittingSize ?? frame.size
         var x = anchor.midX - size.width / 2
         if let visible = screen?.visibleFrame {
@@ -41,7 +42,7 @@ final class MenuPanelWindow: NSPanel {
         }
         top = anchor.minY - 5
         setFrame(NSRect(x: x, y: 0, width: size.width, height: size.height), display: false)
-        makeKeyAndOrderFront(nil)
+        if key { makeKeyAndOrderFront(nil) } else { orderFrontRegardless() }
     }
 
     // SwiftUI resizes the window when the panel's content changes height; keep the top edge under the icon.

@@ -88,7 +88,7 @@ final class MenuApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         model.refresh()
         #if !DEBUG
-        button.performClick(nil)
+        openPanel(key: false)
         #endif
         #if DEBUG
         if preview {
@@ -107,7 +107,7 @@ final class MenuApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     window.orderBack(nil)
                     testWindow = window
                 } else {
-                    button.performClick(nil)
+                    openPanel(key: false)
                 }
                 if args.contains("--settings") { settings.showPreferences = true }
                 try? await Task.sleep(for: .seconds(testWindow == nil && detailsWindow == nil ? 35 : 160))
@@ -119,7 +119,7 @@ final class MenuApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if panel?.isVisible != true { item.button?.performClick(nil) }
+        if panel?.isVisible == true { panel?.makeKey() } else { openPanel(key: true) }
         return true
     }
 
@@ -160,17 +160,21 @@ final class MenuApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func toggle() {
-        guard let button = item.button, let icon = button.window, let panel else { return }
-        if panel.isVisible { return closePanel() }
+        if panel?.isVisible == true { return closePanel() }
+        openPanel(key: true)
+    }
+
+    private func openPanel(key: Bool) {
+        guard let button = item.button, let icon = button.window, let panel, !panel.isVisible else { return }
         #if !EVNIA_PAUSED
         keys?.refresh()
         model.refresh()
         #endif
         let iconFrame = icon.convertToScreen(button.convert(button.bounds, to: nil))
-        panel.open(below: iconFrame, on: icon.screen)
+        panel.open(below: iconFrame, on: icon.screen, key: key)
         outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated {
-                // A click on the icon arrives here too; toggle() closes the panel for it.
+                // The status bar belongs to another process, so icon clicks arrive here too; toggle() closes the panel for those.
                 guard !iconFrame.contains(NSEvent.mouseLocation) else { return }
                 self?.closePanel()
             }
