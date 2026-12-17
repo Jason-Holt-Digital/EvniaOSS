@@ -19,7 +19,7 @@ mkdir -p "$out"
 
 shoot() {
     sleep "$2"
-    id="$(swift scripts/largest-window.swift "$1")"
+    id="$(swift scripts/front-window.swift "$1")"
     screencapture -x -o -l "$id" "$3"
 }
 

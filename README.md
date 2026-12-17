@@ -17,6 +17,9 @@ Click the monitor icon in the menu bar to open the panel.
 - **SmartImage picture modes.** Pick any of the eleven standard modes, such as Standard, FPS, Movie, Economy, LowBlue, EasyRead and Smart Uniformity. HDR modes are shown but not changed.
 - **Ambiglow rear lighting.** Turn the lights off or choose an effect (Follow Video, Color Shift, Color Wave, Color Breathing, Starry Night or Static Mode), then set rear brightness, colour and speed where the effect supports them.
 - **All controls window.** Picture, Sound, Gaming and On-screen menu pages with sharpness, SmartResponse, the power light and the resolution notice. Settings the app can't change yet, such as input, USB and KVM, are shown read-only so you can see the current value.
+
+  ![All controls, Picture page](docs/screenshots/all-controls-picture.png)
+  ![All controls, Ambiglow page](docs/screenshots/all-controls-ambiglow.png)
 - **Brightness keys (optional).** Turn this on in Settings and your keyboard's brightness keys adjust the Evnia in 5% steps whenever the active window is on it. Your other displays keep their normal behaviour.
 - **Shortcuts.** Get Evnia Brightness and Set Evnia Brightness actions for the Shortcuts app.
 
