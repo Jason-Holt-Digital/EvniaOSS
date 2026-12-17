@@ -61,6 +61,8 @@ Output goes to `dist/<version>/`, which git ignores.
 
 EvniaOSS uses [Sparkle](https://sparkle-project.org) 2. The feed URL in `Info.plist` is `https://github.com/Jason-Holt-Digital/EvniaOSS/releases/latest/download/appcast.xml`, so the feed always comes from the newest published release; drafts and pre-releases are never offered. Every release must carry its own `appcast.xml`.
 
+A Dependabot PR that raises Sparkle is a deliberate change, because ADR 0003 pins it to an exact version. Read Sparkle's release notes and check one update on the MacBook before releasing with it.
+
 `SUPublicEDKey` in `Info.plist` must match the private key. Losing that key means shipping one release with a new public key that users install by hand, so keep the exported copy safe.
 
 To test an update without publishing, build two copies with different versions, point `SUFeedURL` in the older copy at a local feed (for example `http://127.0.0.1:8765/appcast.xml` served by `python3 -m http.server`), and run `generate_appcast` on a folder holding the newer DMG.

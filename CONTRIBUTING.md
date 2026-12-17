@@ -37,7 +37,7 @@ EvniaOSS writes to a real monitor over DDC/CI, where a failed send may still hav
 
 These change a real monitor's settings. Don't run them unless a maintainer asks for a hardware run in your pull request:
 
-- code built with `-DEVNIA_VERIFY` (`Tests/EvniaAppTests/ControlTrial.swift`, `LightingIntegration.swift`)
+- code under `#if EVNIA_VERIFY` (`Tests/EvniaAppTests/ControlTrial.swift`, `LightingIntegration.swift`). Building it is fine; running it needs a maintainer's request.
 - `evnia --verify-brightness=100:95:100`
 
 `swift run evnia`, `evnia --read`, `evnia --probe` and `evnia --report` only read.
