@@ -1,0 +1,62 @@
+name: Another Evnia model
+description: Ask for support for a Philips Evnia monitor other than the 34M2C5601QA, with a read-only display report.
+title: "Support for the Philips Evnia <model>"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        EvniaOSS only controls the Philips Evnia 34M2C5601QA today. Other Evnia models use different features and value ranges, so support needs a report from a real monitor.
+
+        **Make the report.** Install EvniaOSS, then quit it from its menu before running the report. It's fine if the app shows no display: that is expected for a model it doesn't support yet. Also quit MonitorControl, BetterDisplay, Lunar and any other display tool. Then run this in Terminal with the monitor connected and turned on:
+
+        ```sh
+        /Applications/EvniaOSS.app/Contents/Helpers/evnia --report | pbcopy
+        ```
+
+        The report is read-only. It sends only DDC/CI read requests (Get and Capabilities) and only to Philips displays. It changes no setting. It lists each external display's EDID name and product ID, but no serial numbers. It takes under a minute and copies the report to the clipboard.
+  - type: input
+    id: model
+    attributes:
+      label: Full model number
+      description: From the label on the back of the monitor or the box, including any suffix, for example 42M2N8900/00.
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS version
+      description: For example MacBook Pro M4, macOS 26.2.
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: How the monitor is connected
+      options:
+        - USB-C or Thunderbolt cable straight to the Mac
+        - HDMI straight to the Mac
+        - DisplayPort (USB-C to DisplayPort cable)
+        - Through a dock or hub
+        - Other (say below)
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before running the report
+      options:
+        - label: DDC/CI is turned on in the monitor's own menu.
+        - label: No other display tool was running.
+  - type: textarea
+    id: report
+    attributes:
+      label: Display report
+      description: Paste the whole output of `evnia --report` here.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Features you would like first, or what Evnia Precision Center shows for this model on Windows.

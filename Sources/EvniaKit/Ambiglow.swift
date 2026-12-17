@@ -20,7 +20,7 @@ public enum AmbiglowSpeed: UInt8, CaseIterable, Sendable {
     case low = 0, normal, high
 }
 
-public enum AmbiglowItem: UInt8, Sendable {
+public enum AmbiglowItem: UInt8, CaseIterable, Sendable {
     case mode = 0x19, color = 0x1A, brightness = 0x1C, speed = 0x1D
 
     public var getFrame: [UInt8] {

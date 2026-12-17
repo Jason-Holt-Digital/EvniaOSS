@@ -1,6 +1,22 @@
+import AppKit
 import CDisplay
 import EvniaKit
 import Foundation
+
+/// Apps that talk to displays over DDC/CI. Two programs on one monitor can take each other's replies.
+func runningDisplayTools() -> [String] {
+    let names: Set = ["EvniaOSS", "MonitorControl", "BetterDisplay", "Lunar"]
+    return NSWorkspace.shared.runningApplications.compactMap(\.localizedName).filter(names.contains).sorted()
+}
+
+func macDescription() -> String {
+    var size = 0
+    sysctlbyname("hw.model", nil, &size, nil, 0)
+    var model = [CChar](repeating: 0, count: max(size, 1))
+    sysctlbyname("hw.model", &model, &size, nil, 0)
+    let name = String(decoding: model.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    return "\(name.isEmpty ? "unknown model" : name), \(ProcessInfo.processInfo.operatingSystemVersionString)"
+}
 
 func show(_ label: String, _ reading: Reading) {
     let bytes = reading.reply.map { String(format: "%02X", $0) }.joined(separator: " ")
@@ -44,6 +60,15 @@ do {
                 print("\(reply.label): error \(reply.error.map { "\($0)" } ?? "unknown")")
             }
         }
+    case ["--report"]:
+        // Read-only: Get and Capabilities requests only, and DDC traffic only to Philips displays.
+        let tools = runningDisplayTools()
+        guard tools.isEmpty else {
+            print("Quit \(tools.joined(separator: ", ")) first, then run the report again.")
+            exit(1)
+        }
+        FileHandle.standardError.write(Data("Reading displays (read-only). This takes under a minute.\n".utf8))
+        print(try await Evnia.shared.report().markdown(mac: macDescription()), terminator: "")
     case ["--verify-brightness=100:95:100"]:
         guard watchForInterruption() else { throw CancellationError() }
         let check = try await Evnia.shared.verifyBrightness()
@@ -54,7 +79,7 @@ do {
         show("independent confirmation", check.confirmed)
         print("Restore attempts: \(check.restoreAttempts)")
     default:
-        print("Usage: evnia [--read | --probe | --verify-brightness=100:95:100]")
+        print("Usage: evnia [--read | --probe | --report | --verify-brightness=100:95:100]")
         exit(2)
     }
 } catch MonitorError.restoreUnconfirmed {

@@ -70,6 +70,22 @@ enum DDC {
         }
     }
 
+    /// A Capabilities Request for the fragment that starts at `offset`. It reads; it changes nothing.
+    static func capabilities(offset: UInt16) -> [UInt8] {
+        packet([0xF3, UInt8(offset >> 8), UInt8(offset & 0xFF)])
+    }
+
+    /// The data in one Capabilities Reply; empty at the end of the string.
+    static func capabilityFragment(_ bytes: [UInt8], offset: UInt16) throws(MonitorError) -> [UInt8] {
+        guard bytes.count >= 6, bytes[0] == 0x6E, bytes[1] & 0x80 != 0 else { throw .invalidReply }
+        let end = Int(bytes[1] & 0x7F) + 2
+        guard end >= 5, end < bytes.count, bytes[2] == 0xE3,
+              UInt16(bytes[3]) << 8 | UInt16(bytes[4]) == offset,
+              checksumMatches(Array(bytes[...end]))
+        else { throw .invalidReply }
+        return Array(bytes[5..<end])
+    }
+
     static func decode(_ bytes: [UInt8], for feature: Feature) throws(MonitorError) -> Reading {
         try decode(bytes, echo: feature.rawValue)
     }
