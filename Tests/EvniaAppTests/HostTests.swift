@@ -24,17 +24,16 @@ private actor Monitor: PanelDevice {
     var locked = false
     func lock() { locked = true }
     #if DEBUG
-    let simulated = Evnia(simulating: SimulatedMonitor())
+    // Settings and Ambiglow come from a Simulated monitor showing Starry Night, Blue, Brightest, Low.
+    let simulated: Evnia = {
+        let monitor = SimulatedMonitor()
+        monitor[code: 0xE2A019]?.current = UInt16(AmbiglowMode.starryNight.rawValue)
+        return Evnia(simulating: monitor)
+    }()
     var reads = 0
     var changes = 0
-    // Each Effect keeps its own parameters, so switching back restores what it showed before.
-    var lighting = AmbiglowSnapshot(mode: .starryNight, color: .blue, brightness: .brightest, speed: .low)
-    var savedLighting: [AmbiglowMode: AmbiglowSnapshot] = [
-        .colorShift: AmbiglowSnapshot(mode: .colorShift, color: .rainbow, brightness: .brighter, speed: .high)
-    ]
     func details(_ page: DetailPage, on snapshot: PanelSnapshot) async throws -> Readouts {
         reads += 1
-        if page == .lighting { return Readouts(values: [:], lighting: lighting) }
         return try await simulated.details(page, on: simulated.poll())
     }
 
@@ -42,22 +41,7 @@ private actor Monitor: PanelDevice {
                  on snapshot: PanelSnapshot) async throws -> AmbiglowSnapshot {
         changes += 1
         if let fail { throw fail }
-        guard lighting == baseline, change.allowed(on: lighting) else { throw ChangeFailure.refused(.staleBaseline) }
-        switch change {
-        case .effect(let mode):
-            savedLighting[lighting.mode] = lighting
-            lighting = savedLighting[mode] ?? AmbiglowSnapshot(
-                mode: mode, color: AmbiglowItem.color.isAvailable(in: mode) ? .blue : nil,
-                brightness: AmbiglowItem.brightness.isAvailable(in: mode) ? .brightest : nil,
-                speed: AmbiglowItem.speed.isAvailable(in: mode) ? .low : nil)
-        case .color(let value):
-            lighting = AmbiglowSnapshot(mode: lighting.mode, color: value, brightness: lighting.brightness, speed: lighting.speed)
-        case .speed(let value):
-            lighting = AmbiglowSnapshot(mode: lighting.mode, color: lighting.color, brightness: lighting.brightness, speed: value)
-        case .brightness(let value):
-            lighting = AmbiglowSnapshot(mode: lighting.mode, color: lighting.color, brightness: value, speed: lighting.speed)
-        }
-        return lighting
+        return try await simulated.setRear(change, baseline: baseline, on: simulated.poll())
     }
     var applied: [Item] = []
     func apply(_ change: DetailChange, baseline: Readouts, on snapshot: PanelSnapshot) async throws -> Reading {
@@ -191,7 +175,10 @@ struct HostTests {
     }
 
     #if DEBUG
-    @Test func lightingIsSharedAndPresetsAreIndependent() async throws {
+    // On the Monitor, Stored color and Speed belong to Ambiglow, not to each Effect: in the 0.3.0 live
+    // proof every Effect came back with Blue and Low. Rear brightness is treated the same way, but no
+    // live check has switched Effects with a non-default Rear brightness yet, so that part is not proven.
+    @Test func lightingIsSharedAndEffectsShareColorAndSpeed() async throws {
         let device = Monitor()
         let model = PanelModel(device: device)
         model.refresh()
@@ -213,7 +200,7 @@ struct HostTests {
         model.changeLighting(.effect(.colorShift), from: azure)
         try await settle(model)
         let other = try #require(model.lighting)
-        #expect(other.mode == .colorShift && other.speed == .high)
+        #expect(other.mode == .colorShift && other.color == .azure && other.speed == .low)
         model.changeLighting(.color(.blue), from: azure)
         #expect(await device.changes == 2)
         model.changeLighting(.effect(.starryNight), from: other)
