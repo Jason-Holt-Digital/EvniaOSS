@@ -27,6 +27,10 @@ struct Panel: View {
                         }
                         level(.contrast, title: "Contrast", symbol: "circle.lefthalf.filled")
                         level(.volume, title: "Volume", symbol: "speaker.wave.2.fill")
+                        if model.isUnconfirmedModel {
+                            Text("Locks are unknown on this model. If the monitor blocks a change, the app says “Couldn’t confirm”.")
+                                .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                     HStack {
                         Label("Input", systemImage: "cable.connector")
@@ -37,6 +41,10 @@ struct Panel: View {
                     QuickLighting(model: model)
                 } else {
                     connectionStatus
+                }
+                if model.isUnconfirmedModel {
+                    Label("Experimental: untested on this model. Use at your own risk.", systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Divider()
                 HStack {
@@ -82,7 +90,10 @@ struct Panel: View {
             MonitorGlyph(online: model.snapshot != nil)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Philips Evnia").font(.system(size: 16, weight: .semibold))
-                Text("34M2C5601QA").font(.subheadline).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text(model.snapshot?.model ?? "34M2C5601QA").font(.subheadline).foregroundStyle(.secondary)
+                    if model.isUnconfirmedModel { ExperimentalBadge() }
+                }
             }
             .accessibilityElement(children: .combine)
             Spacer()
@@ -166,6 +177,16 @@ struct SmartImageMenu: View {
                 ProgressView().controlSize(.mini)
                 Text("Applying…")
             }.frame(minHeight: 34)
+        } else if model.isUnconfirmedModel {
+            HStack(spacing: 8) {
+                if compact { Image(systemName: "photo.on.rectangle").frame(width: 18) }
+                Text("SmartImage")
+                Spacer()
+                Text(current.flatMap { Item.sdrProfiles[$0] } ?? "Unavailable").fontWeight(.medium)
+                Text("View only").font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(minHeight: 34)
+            .accessibilityElement(children: .combine)
         } else if let current, Item.sdrProfiles[current] != nil, current == model.snapshot?.profile,
             model.notice(.profile) != .couldNotConfirm
         {
@@ -225,5 +246,14 @@ struct MonitorGlyph: View {
         }
         .foregroundStyle(.secondary)
         .accessibilityHidden(true)
+    }
+}
+
+/// Marks an Unconfirmed model, whose support is experimental.
+struct ExperimentalBadge: View {
+    var body: some View {
+        Text("Experimental").font(.caption2.weight(.semibold)).foregroundStyle(Color.orange)
+            .padding(.horizontal, 6).padding(.vertical, 1)
+            .background(Color.orange.opacity(0.16), in: .capsule)
     }
 }

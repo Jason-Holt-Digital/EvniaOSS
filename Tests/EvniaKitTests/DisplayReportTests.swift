@@ -93,6 +93,9 @@ private func expectReadOnly(_ frame: [UInt8]) {
     #expect(text.contains("Nothing was written to any display."))
     #expect(text.contains("product 0xC29E (PHLC29E)"))
     #expect(text.contains("not a Philips display, so nothing was sent"))
+    #expect(text.contains("- EvniaOSS: confirmed model"))
+    #expect(text.contains("- EvniaOSS: unconfirmed model: experimental, changes only brightness, contrast and volume"))
+    #expect(text.contains("- EvniaOSS: not supported; not a recognised Philips Evnia"))
     #expect(text.contains("| E2A019 | ambiglow mode | 7 of 5"))
 }
 

@@ -30,7 +30,7 @@ private let allChanges: [DetailChange] = [
         #expect(display(name).evniaModel == model, "\(name)")
     }
     // Philips Brilliance, Momentum and office displays, and other brands, are not Evnia.
-    for name in ["PHL 272E1G", "PHL 346B1C", "PHL 558M1RY", "PHL 27B1U7903", "PHL 34M2C5601QA ", "", "PHL"] {
+    for name in ["PHL 272E1G", "PHL 346B1C", "PHL 558M1RY", "PHL 27B1U7903", "PHL 27M1N5500", "PHL 34M2C5601QA ", "", "PHL"] {
         #expect(display(name).evniaModel == nil, "\(name)")
     }
     #expect(display("34M2C5601QA", manufacturer: "DEL").evniaModel == nil)
@@ -177,4 +177,22 @@ func oledCareIsNeverSent(model: SimulatedModel) async throws {
     #expect(panel.support == .confirmed && panel.model == "34M2C5601QA")
     _ = try await evnia.details(.picture, on: panel)
     #expect(!monitor.transcript.contains { $0.hasPrefix("write 83 F3") })
+}
+
+@Test func theDiagnosticReadsOnlyListedCodesOnAnUnconfirmedModel() async throws {
+    let monitor = SimulatedMonitor(model: .qdOLED34)
+    let capabilities = try #require(Capabilities(parsing: SimulatedModel.qdOLED34.capabilities))
+    let evnia = Evnia(simulating: monitor)
+    await #expect(throws: MonitorError.unsupported) { try await evnia.probe() }
+    #expect(gets(monitor).isEmpty)
+    let values = try await evnia.snapshot()
+    let read = gets(monitor)
+    #expect(!read.isEmpty)
+    for code in read {
+        #expect(capabilities.lists(code), "read \(String(code, radix: 16)), which the model doesn't list")
+    }
+    for item in values where !capabilities.lists(UInt32(item.feature.rawValue)) {
+        #expect(throws: MonitorError.unsupported) { try item.value.get() }
+    }
+    #expect(monitor.sets.isEmpty)
 }

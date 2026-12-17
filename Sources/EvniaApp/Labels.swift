@@ -120,6 +120,12 @@ extension Lock {
 }
 
 extension PanelModel {
+    /// The Monitor is an Unconfirmed model: experimental, Levels only, Locks unknown.
+    var isUnconfirmedModel: Bool {
+        guard let support = snapshot?.support else { return false }
+        return support != .confirmed
+    }
+
     func unavailableLabel(_ level: Level) -> String {
         if snapshot?.availability(level) == .unavailable && notice(.profile) == .couldNotConfirm { return "Refresh SmartImage" }
         return notice(.level(level)) == .couldNotConfirm ? "Couldn’t confirm. Refresh." : "Unavailable"

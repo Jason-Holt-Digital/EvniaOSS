@@ -1,6 +1,6 @@
 # EvniaOSS
 
-A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. Swift package whose one dependency is Sparkle (App updates), Apple silicon, macOS 26+, Swift 6.3+.
+A SwiftUI menu bar app that controls one Philips Evnia monitor over DDC/CI: the 34M2C5601QA (the Confirmed model) fully, and any other Evnia in the limited way ADR 0004 sets. Swift package whose one dependency is Sparkle (App updates), Apple silicon, macOS 26+, Swift 6.3+.
 
 - Domain words: [GLOSSARY.md](GLOSSARY.md). Use those terms in new names, comments, commits and PRs. Existing identifiers keep their names until a pull request renames them on purpose.
 - Decisions not to re-open: [docs/adr/](docs/adr/). [ADR 0001](docs/adr/0001-hardware-safety-rules.md) holds the hardware safety rules. [ADR 0002](docs/adr/0002-ddc-transport-port.md) puts all Monitor I/O behind one transport port. [ADR 0003](docs/adr/0003-sparkle-app-updates.md) sets how App updates are found, signed and shipped. [ADR 0004](docs/adr/0004-other-evnia-models.md) sets what the app does on an Unconfirmed model and holds the Never-write list.
