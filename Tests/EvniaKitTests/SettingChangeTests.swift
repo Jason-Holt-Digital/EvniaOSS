@@ -191,6 +191,7 @@ private let responseQuery = "write " + hex(DDC.query(detail: .response))
     #expect(afterSet(monitor).filter { $0 == responseQuery }.count == DetailChange.standardReadbackReads)
     #expect(afterSet(monitor).filter { $0.hasPrefix("write") }.allSatisfy { $0 == responseQuery })
 }
+
 @Test func settingChangesRefuseLockedPresetsUnknownValuesAndChangesElsewhere() async throws {
     let refused: [(DetailChange, [Item: UInt16], Refusal)] = [
         (.sRGB(true), [.profile: 14], .notAllowed),
