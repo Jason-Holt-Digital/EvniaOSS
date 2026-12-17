@@ -156,7 +156,7 @@ func failedRecoveryTakesPriority(disconnected: Bool) async {
     let monitor = SimulatedMonitor()
     monitor.failNextSets(.reached)
     on(monitor, Trigger(frame: dip, number: 1) {
-        if disconnected { monitor.currentTarget = otherMonitor } else { monitor.failNextSets(2, .lost) }
+        if disconnected { monitor.currentTarget = otherMonitor } else { monitor.failNextSets(.lost, count: 2) }
     })
     await #expect(throws: MonitorError.restoreUnconfirmed) { try await verify(monitor).get() }
     #expect(monitor.sets == (disconnected ? [dip] : [dip, original, original]))

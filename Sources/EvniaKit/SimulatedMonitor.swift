@@ -90,7 +90,7 @@ final class SimulatedMonitor: DDCTransport {
     func corruptNextReply() { state.withLock { $0.corruptReply = true } }
 
     /// The next Set writes report a transport error, and either reach the monitor or are lost.
-    func failNextSets(_ count: Int = 1, _ outcome: FailedSet) {
+    func failNextSets(_ outcome: FailedSet, count: Int = 1) {
         state.withLock { $0.failedSets += Array(repeating: outcome, count: count) }
     }
 
