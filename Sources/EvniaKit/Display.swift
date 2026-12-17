@@ -59,19 +59,18 @@ struct Target: Equatable {
         guard let displayID = matches.first else { throw MonitorError.targetMissing }
         guard matches.count == 1 else { throw MonitorError.ambiguousTarget }
 
-        let proxies = try externalProxies().filter { $0.port == display.port }
-        guard let proxy = proxies.first else { throw MonitorError.serviceUnavailable }
+        let proxies = try proxies(on: display.port)
+        guard let id = proxies.first else { throw MonitorError.serviceUnavailable }
         guard proxies.count == 1 else { throw MonitorError.ambiguousTarget }
-        return Target(display: display, proxyID: proxy.id, displayID: displayID)
+        return Target(display: display, proxyID: id, displayID: displayID)
     }
 
     /// Every external display, whatever its model, with the DDC service on its port when there is exactly one.
-    /// Reads the registry only.
+    /// Reads the registry only. A display whose service can't be read is listed without one.
     static func survey() throws -> [SurveyedDisplay] {
-        let proxies = try externalProxies()
-        return try externalDisplays().map { display in
-            let matches = display.port == nil ? [] : proxies.filter { $0.port == display.port }
-            return SurveyedDisplay(display: display, proxyID: matches.count == 1 ? matches[0].id : nil)
+        try externalDisplays().map { display in
+            let matches = display.port == nil ? [] : (try? proxies(on: display.port)) ?? []
+            return SurveyedDisplay(display: display, proxyID: matches.count == 1 ? matches[0] : nil)
         }
     }
 
@@ -93,14 +92,17 @@ struct Target: Equatable {
         }
     }
 
-    private static func externalProxies() throws -> [(port: Int?, id: UInt64)] {
+    /// External DDC services on one port. Other ports' services are skipped before their IDs are read,
+    /// so another display's service can't make this one fail.
+    private static func proxies(on number: Int?) throws -> [UInt64] {
         try entries("DCPAVServiceProxy") { entry in
-            guard property(entry, "Location") as? String == "External" else { return nil }
+            guard property(entry, "Location") as? String == "External",
+                  port(entry, prefix: "dcpext") == number else { return nil }
             var id: UInt64 = 0
             guard IORegistryEntryGetRegistryEntryID(entry, &id) == KERN_SUCCESS else {
                 throw MonitorError.serviceUnavailable
             }
-            return (port(entry, prefix: "dcpext"), id)
+            return id
         }
     }
 
