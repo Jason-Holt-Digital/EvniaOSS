@@ -29,10 +29,11 @@ public actor Evnia {
     }
 
     public func snapshot() throws -> [Measurement] {
-        try snapshot(on: connect())
+        let monitor = try connect()
+        return try snapshot(on: monitor, support: support(on: monitor))
     }
 
-    private func snapshot(on monitor: ConnectedMonitor, support: ModelSupport = .confirmed) throws -> [Measurement] {
+    private func snapshot(on monitor: ConnectedMonitor, support: ModelSupport) throws -> [Measurement] {
         let values = Feature.allCases.map { feature in
             Measurement(
                 feature: feature,
@@ -48,7 +49,7 @@ public actor Evnia {
     package func verifyBrightness() throws -> BrightnessCheck {
         let monitor = try connect()
         guard monitor.target.display.isMonitorModel else { throw MonitorError.unsupported }
-        for item in try snapshot(on: monitor) {
+        for item in try snapshot(on: monitor, support: .confirmed) {
             let reading = try item.value.get()
             if item.feature == .brightness && reading.current != DDC.Brightness.original.rawValue {
                 throw MonitorError.unsafeBaseline
@@ -73,6 +74,7 @@ extension Evnia {
     /// as a wrong echo; extended codes are read twice because their replies don't echo the item.
     package func probe() throws -> [ProbeReply] {
         let monitor = try connect()
+        guard monitor.target.display.isMonitorModel else { throw MonitorError.unsupported }
         var replies: [ProbeReply] = []
         func record(_ label: String, _ work: () throws(MonitorError) -> [UInt8]) {
             do { replies.append(ProbeReply(label: label, bytes: try work(), error: nil)) } catch {
