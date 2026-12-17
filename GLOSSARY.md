@@ -21,7 +21,7 @@ The number that identifies one **Setting** in a **DDC/CI** message.
 _Avoid_: feature, opcode, register
 
 **Philips extension**:
-A **Setting** outside the standard VCP codes, reached through Philips' E2 A0 prefix. Its replies do not say which **Setting** they answer.
+A Philips-only **Setting** outside the standard **VCP codes**. Its replies do not say which **Setting** they answer.
 _Avoid_: extended code, TPV item
 
 ## Settings and readings
@@ -35,7 +35,7 @@ One of the three **Settings** shown as sliders: brightness, contrast and volume.
 _Avoid_: slider value, percent
 
 **SmartImage preset**:
-The **Monitor**'s picture mode, such as Standard, EasyRead or Smart Uniformity. SDR presets can be selected from the app. HDR presets can only be read.
+The **Monitor**'s picture mode, such as Standard, EasyRead or Smart Uniformity, either SDR or HDR.
 _Avoid_: profile, picture mode, mode
 
 **Lock**:
@@ -55,7 +55,7 @@ The pause after sending a request before the **Monitor**'s reply or new state ca
 _Avoid_: delay, sleep
 
 **Marker read**:
-A **Reading** of a **Setting** whose reply names itself (brightness or volume), placed between **Philips extension** reads so a **Lagged reply** shows up as a wrong name.
+A **Reading** of a standard **Setting**, whose reply names itself, placed between **Philips extension** reads so a **Lagged reply** shows up as a wrong name. **Ambiglow** reads use brightness and volume.
 _Avoid_: anchor, probe, separator
 
 ## Changing the monitor
@@ -65,11 +65,11 @@ One user-chosen new value for one **Setting**, **Level**, **SmartImage preset** 
 _Avoid_: edit, write, update, adjustment
 
 **Baseline**:
-The **Readings** the user was looking at when they chose a **Change**. A **Change** is refused if a fresh read no longer matches it.
+The **Readings** the user was looking at when they chose a **Change**. A **Setting**, **SmartImage preset** or **Ambiglow** **Change** is refused if a fresh read no longer matches it; a **Level** **Change** applies to the fresh value instead.
 _Avoid_: snapshot (alone), previous value
 
 **Pre-read**:
-A fresh **Reading** of the **Setting** being changed, taken just before sending. It must match the **Baseline**.
+A fresh **Reading** of the **Setting**, **SmartImage preset** or **Ambiglow** state being changed, taken just before sending. It must match the **Baseline**.
 _Avoid_: fresh read, check read
 
 **Guard read**:
@@ -97,7 +97,7 @@ One **Refresh** or one **Change**, with everything the app sends and reads for i
 _Avoid_: transaction, task, job
 
 **Disconnected**:
-The state after the **Target** goes away or turns out to be a different one during an **Operation**. All waiting work stops, and the app shows the **Monitor** as disconnected until it finds it again.
+The state after the **Target** goes away or turns out to be a different one, or the Mac sleeps, wakes or changes its displays. All waiting work stops, and the app shows the **Monitor** as disconnected until it finds it again.
 _Avoid_: connection lost, offline, unavailable
 
 **Refresh**:
