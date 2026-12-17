@@ -53,8 +53,8 @@ private actor Monitor: PanelDevice {
     func poll() -> PanelSnapshot {
         var result = PanelSnapshot(simulatedID: 27, levels: [.brightness: brightness, .contrast: 50, .volume: 0], input: 0x2215)
         result.profile = profile
-        if profile == 14 { result.restrictions[.contrast] = "EasyRead" }
-        if locked { result.restrictions[.brightness] = "Smart MBR" }
+        if profile == 14 { result.levelAvailability[.contrast] = .locked(.easyRead) }
+        if locked { result.levelAvailability[.brightness] = .locked(.smartMBR) }
         return result
     }
 
@@ -118,15 +118,16 @@ struct HostTests {
         #expect(!model.isRunning(.profile))
         model.selectProfile(14, from: 8, revision: model.revision)
         try await settle(model)
-        #expect(model.snapshot?.restrictions[.contrast] == "EasyRead")
+        #expect(model.snapshot?.availability(.contrast) == .locked(.easyRead) && Lock.easyRead.label == "EasyRead")
         model.set(.contrast, to: 20)
         #expect(!model.pending(.contrast))
         #expect(await device.edits == [.absolute(62)])
         await device.lock()
         model.selectProfile(31, from: 14, revision: model.revision)
         try await settle(model)
-        #expect(model.snapshot?.restrictions[.brightness] == "Smart MBR" && model.readyID == nil)
-        #expect(model.snapshot?.restrictions[.contrast] == nil)
+        #expect(model.snapshot?.availability(.brightness) == .locked(.smartMBR) && model.readyID == nil)
+        #expect(Lock.smartMBR.label == "Smart MBR")
+        #expect(model.snapshot?.availability(.contrast) == .editable)
     }
 
     @Test func profileFailureInvalidatesOnlyDependentSettings() async throws {
@@ -138,6 +139,7 @@ struct HostTests {
         try await settle(model)
         #expect(model.unconfirmed(.profile) && !model.canSelectProfile && model.readyID == nil)
         #expect(model.value(.brightness) == nil && model.value(.contrast) == nil)
+        #expect(model.unavailableLabel(.brightness) == "Refresh SmartImage" && model.unavailableLabel(.volume) == "Unavailable")
         #expect(model.value(.volume) == 0 && model.inputName == "USB-C 1")
         #expect(await device.profiles == [8])
         model.refresh()

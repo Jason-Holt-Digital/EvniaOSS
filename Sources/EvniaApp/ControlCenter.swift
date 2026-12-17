@@ -249,16 +249,16 @@ private struct DetailContent: View {
 
     @ViewBuilder private func level(_ level: Level, _ title: String) -> some View {
         LabeledContent(title) {
-            if let lock = model.snapshot?.restrictions[level] {
-                Label(lock, systemImage: "lock")
-            } else if let value = model.value(level) {
+            if case .locked(let lock) = model.snapshot?.availability(level) {
+                Label(lock.label, systemImage: "lock")
+            } else if model.snapshot?.availability(level) == .editable, let value = model.value(level) {
                 if model.pending(level) { ProgressView().controlSize(.mini) }
                 Slider(value: Binding(get: { Double(value) }, set: { model.set(level, to: Int($0.rounded())) }),
                        in: 0...100) { Text(title) }.labelsHidden().frame(width: 180)
                     .accessibilityValue("\(value) percent").disabled(!model.canStart(.level))
                 Text("\(value)%").foregroundStyle(.primary).monospacedDigit().frame(width: 44, alignment: .trailing)
             } else {
-                Text(model.unconfirmed(.level(level)) ? "Not confirmed. Refresh." : "Unavailable")
+                Text(model.unavailableLabel(level))
             }
         }
     }

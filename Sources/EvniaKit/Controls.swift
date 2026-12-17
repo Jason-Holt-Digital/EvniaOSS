@@ -51,7 +51,12 @@ package struct PanelSnapshot: Sendable {
     package var levels: [Level: Int]
     package let input: UInt16?
     package var profile: Int?
-    package var restrictions: [Level: String] = [:]
+    /// Levels that are not editable; a Level missing here is editable.
+    package var levelAvailability: [Level: Availability] = [:]
+
+    package func availability(_ level: Level) -> Availability {
+        levelAvailability[level] ?? .editable
+    }
 
     init(target: Target, measurements: [Measurement]) {
         self.target = target

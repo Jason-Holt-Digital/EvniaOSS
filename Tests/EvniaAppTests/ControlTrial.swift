@@ -92,7 +92,7 @@ private actor Pinned: PanelDevice {
             lost = true
             throw MonitorError.connectionChanged
         }
-        guard fresh.input == 0x2215, fresh.profile == 31, fresh.restrictions.isEmpty else {
+        guard fresh.input == 0x2215, fresh.profile == 31, fresh.levelAvailability.isEmpty else {
             throw MonitorError.unsafeBaseline
         }
         return fresh

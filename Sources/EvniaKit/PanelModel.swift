@@ -38,7 +38,7 @@ package final class PanelModel {
 
     package var readyID: CGDirectDisplayID? {
         guard canStart(.level), !unconfirmed(.level(.brightness)), snapshot?.levels[.brightness] != nil,
-              snapshot?.restrictions[.brightness] == nil else { return nil }
+              snapshot?.availability(.brightness) == .editable else { return nil }
         return snapshot?.displayID
     }
 
@@ -110,7 +110,7 @@ package final class PanelModel {
     }
 
     package func set(_ level: Level, to newValue: Int) {
-        guard canStart(.level), snapshot?.restrictions[level] == nil,
+        guard canStart(.level), snapshot?.availability(level) == .editable,
               let old = value(level), old != newValue, (0...100).contains(newValue) else { return }
         enqueue(level, edit: .absolute(newValue))
     }
@@ -175,7 +175,7 @@ package final class PanelModel {
         try Task.checkCancellation()
         guard revision == current else { throw MonitorError.connectionChanged }
         if page == .gaming && results[.profile] == snapshot.profile {
-            self.snapshot?.restrictions = results.restrictions
+            self.snapshot?.levelAvailability = results.levelAvailability
         }
         return results
     }
@@ -218,7 +218,7 @@ package final class PanelModel {
                 snapshot?.profile = nil
                 for level in [Level.brightness, .contrast] {
                     snapshot?.levels[level] = nil
-                    snapshot?.restrictions[level] = "Refresh SmartImage"
+                    snapshot?.levelAvailability[level] = .unavailable
                 }
             }
         }
@@ -251,7 +251,7 @@ package final class PanelModel {
             problem = nil
             guard let current = fresh.levels[.brightness] else { throw MonitorError.invalidReply }
             guard let percent else { return current }
-            guard fresh.restrictions[.brightness] == nil else { throw MonitorError.unsafeBaseline }
+            guard fresh.availability(.brightness) == .editable else { throw MonitorError.unsafeBaseline }
             let confirmed = try await device.change(.brightness, by: .absolute(percent), on: fresh)
             guard gate.isCurrent(ticket) else { throw MonitorError.connectionChanged }
             guard confirmed == percent else { throw MonitorError.updateNotConfirmed }

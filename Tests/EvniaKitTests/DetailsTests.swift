@@ -287,7 +287,7 @@ func exactParameterFramesAndInactiveRejection(mode: AmbiglowMode) throws {
         return try #require(data[item])
     }
     #expect(order == [.mbr, .mbrSync, .profile, .mbrSync, .mbr])
-    #expect(readings.restrictions == [.brightness: "Smart MBR", .contrast: "EasyRead"])
+    #expect(readings.levelAvailability == [.brightness: .locked(.smartMBR), .contrast: .locked(.easyRead)])
     var count = 0
     #expect(throws: MonitorError.invalidReply) {
         try Readouts.checked([.profile, .mbr, .mbrSync]) { item in
@@ -583,5 +583,28 @@ private let availabilityGrid: [Readouts] = {
     let baseline = Readouts(values: values, lighting: nil)
     #expect(throws: MonitorError.unsafeBaseline) {
         try DetailChange.smartContrast(true).value(baseline: baseline, fresh: fresh)
+    }
+}
+
+@Test func levelAvailabilityNamesLocksAndMissingReadings() {
+    func readouts(profile: UInt16?, mbr: UInt16?, sync: UInt16?) -> Readouts {
+        var values: [Item: Reading] = [:]
+        if let profile { values[.profile] = sample(.profile, profile, 31) }
+        if let mbr { values[.mbr] = sample(.mbr, mbr, 20) }
+        if let sync { values[.mbrSync] = sample(.mbrSync, sync, 1) }
+        return Readouts(values: values, lighting: nil)
+    }
+    let cases: [(Readouts, [Level: Availability])] = [
+        (readouts(profile: 31, mbr: 0, sync: 0), [:]),
+        (readouts(profile: 11, mbr: 0, sync: 0), [:]),
+        (readouts(profile: 14, mbr: 0, sync: 0), [.contrast: .locked(.easyRead)]),
+        (readouts(profile: 31, mbr: 0, sync: 1), [.brightness: .locked(.smartMBR)]),
+        (readouts(profile: 31, mbr: 5, sync: 0), [.brightness: .locked(.smartMBR)]),
+        (readouts(profile: 31, mbr: nil, sync: 0), [.brightness: .unavailable]),
+        (readouts(profile: 31, mbr: 0, sync: nil), [.brightness: .unavailable]),
+        (readouts(profile: nil, mbr: 0, sync: 0), [.brightness: .unavailable, .contrast: .unavailable])
+    ]
+    for (data, expected) in cases {
+        #expect(data.levelAvailability == expected, "\(data.values)")
     }
 }

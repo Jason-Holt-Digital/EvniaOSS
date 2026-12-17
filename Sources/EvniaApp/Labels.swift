@@ -101,3 +101,23 @@ extension Readouts {
         }
     }
 }
+
+extension Lock {
+    var label: String {
+        switch self {
+        case .needsSDR: "HDR"
+        case .colorPreset: "EasyRead or LowBlue"
+        case .easyRead: "EasyRead"
+        case .multiView: "MultiView"
+        case .smartSniper: "Smart Sniper"
+        case .smartMBR: "Smart MBR"
+        }
+    }
+}
+
+extension PanelModel {
+    func unavailableLabel(_ level: Level) -> String {
+        if snapshot?.availability(level) == .unavailable && unconfirmed(.profile) { return "Refresh SmartImage" }
+        return unconfirmed(.level(level)) ? "Not confirmed. Refresh." : "Unavailable"
+    }
+}

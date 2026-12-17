@@ -93,14 +93,23 @@ package struct Readouts: Sendable {
 
     package var isSDR: Bool { self[.profile].map { Item.sdrProfiles[$0] != nil } ?? false }
 
-    var restrictions: [Level: String] {
-        var locks: [Level: String] = [:]
-        if self[.profile] == 14 { locks[.contrast] = "EasyRead" }
-        if self[.profile] == nil { locks[.contrast] = "Check preset" }
-        if self[.profile] == nil { locks[.brightness] = "Check preset" }
-        else if self[.mbr] == nil || self[.mbrSync] == nil { locks[.brightness] = "Check Smart MBR" }
-        else if self[.mbr] != 0 || self[.mbrSync] != 0 { locks[.brightness] = "Smart MBR" }
-        return locks
+    /// Whether a Level can change with these readings. Volume never depends on them.
+    func availability(_ level: Level) -> Availability {
+        guard level != .volume else { return .editable }
+        guard let profile = self[.profile] else { return .unavailable }
+        if level == .contrast { return profile == 14 ? .locked(.easyRead) : .editable }
+        guard let mbr = self[.mbr], let sync = self[.mbrSync] else { return .unavailable }
+        return mbr == 0 && sync == 0 ? .editable : .locked(.smartMBR)
+    }
+
+    /// The Levels these readings make read only; Levels missing from the result are editable.
+    var levelAvailability: [Level: Availability] {
+        var result: [Level: Availability] = [:]
+        for level in Level.allCases {
+            let availability = availability(level)
+            if availability != .editable { result[level] = availability }
+        }
+        return result
     }
 
     /// Whether All controls can change `item` with these readings, and if not, why.
@@ -140,6 +149,8 @@ package enum Lock: Sendable, Equatable {
     case needsSDR
     /// EasyRead or LowBlue.
     case colorPreset
+    /// EasyRead alone, which locks contrast.
+    case easyRead
     case multiView, smartSniper, smartMBR
 }
 
