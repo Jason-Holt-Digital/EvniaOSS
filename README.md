@@ -1,6 +1,4 @@
-<!-- App icon: add docs/icon.png (256 px) above the title once the icon is final:
 <p align="center"><img src="docs/icon.png" alt="EvniaOSS icon" width="128"></p>
--->
 
 # EvniaOSS
 

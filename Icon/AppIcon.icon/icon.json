@@ -1,0 +1,104 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "srgb:0.16471,0.13333,0.34118,1.00000",
+      "srgb:0.06275,0.05098,0.14118,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.5,
+        "y": 0
+      },
+      "stop": {
+        "x": 0.5,
+        "y": 0.7
+      }
+    }
+  },
+  "fill-specializations": [
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.08235,0.07059,0.16863,1.00000",
+          "srgb:0.02745,0.02353,0.05882,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 0.7
+          }
+        }
+      }
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {
+          "name": "Screen",
+          "image-name": "Screen.svg",
+          "glass": false
+        },
+        {
+          "name": "Bezel",
+          "image-name": "Bezel.svg",
+          "glass": false
+        },
+        {
+          "name": "Stand",
+          "image-name": "Stand.svg",
+          "glass": false
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.0
+      },
+      "specular": true,
+      "lighting": "combined"
+    },
+    {
+      "layers": [
+        {
+          "name": "HaloInner",
+          "image-name": "HaloInner.svg",
+          "glass": true
+        },
+        {
+          "name": "HaloMiddle",
+          "image-name": "HaloMiddle.svg",
+          "glass": true,
+          "opacity": 0.7
+        },
+        {
+          "name": "HaloOuter",
+          "image-name": "HaloOuter.svg",
+          "glass": true,
+          "opacity": 0.32
+        }
+      ],
+      "shadow": {
+        "kind": "layer-color",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.4
+      },
+      "specular": true,
+      "lighting": "individual"
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
