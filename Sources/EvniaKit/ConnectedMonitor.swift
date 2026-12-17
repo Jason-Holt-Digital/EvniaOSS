@@ -3,7 +3,7 @@ import OSLog
 
 private let lightLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "EvniaKit", category: "ambiglow")
 
-private func hex(_ bytes: [UInt8]) -> String {
+func hex(_ bytes: [UInt8]) -> String {
     bytes.map { String(format: "%02X", $0) }.joined(separator: " ")
 }
 
@@ -63,16 +63,16 @@ struct ConnectedMonitor: Connection, Adjustable {
     func lighting() throws -> AmbiglowSnapshot {
         // E2 doesn't echo the item. A standard reply between mode reads exposes
         // lagged replies even when two consecutive E2 responses would look equal.
-        var anchor = Feature.brightness
+        var markerFeature = Feature.brightness
         do {
             let snapshot = try AmbiglowSnapshot.checked { item in
                 try Task.checkCancellation()
                 try validate()
                 if item == .mode {
-                    let marker = try read(anchor)
-                    lightLog.info("anchor \(String(describing: anchor), privacy: .public): \(hex(marker.reply), privacy: .public)")
+                    let marker = try read(markerFeature)
+                    lightLog.info("marker \(String(describing: markerFeature), privacy: .public): \(hex(marker.reply), privacy: .public)")
                     guard marker.percent != nil else { throw MonitorError.invalidReply }
-                    anchor = .volume
+                    markerFeature = .volume
                 }
                 let reply = try exchange(item.getFrame, wait: .extended)
                 lightLog.info("read \(String(describing: item), privacy: .public): \(hex(reply), privacy: .public)")

@@ -1,12 +1,10 @@
 import Testing
 @testable import EvniaKit
 
-/// What a wire-log scenario can touch: the actor under test, the simulated monitor behind it,
-/// and a way to drop the steps recorded while setting up.
+/// What a wire-log scenario can touch: the actor under test and the simulated monitor behind it.
 struct WireBench {
     let evnia: Evnia
     let monitor: SimulatedMonitor
-    let forget: () -> Void
 }
 
 struct WireScenario: Sendable, CustomTestStringConvertible {
@@ -39,33 +37,33 @@ struct WireScenario: Sendable, CustomTestStringConvertible {
         WireScenario("SmartImage to Standard") { bench, panel in _ = try await bench.evnia.selectProfile(0, on: panel) },
         WireScenario("mute") { bench, panel in
             let baseline = try await bench.evnia.details(.audio, on: panel)
-            bench.forget()
+            bench.monitor.forgetSteps()
             _ = try await bench.evnia.apply(.mute(true), baseline: baseline, on: panel)
         },
         WireScenario("sharpness to 4") { bench, panel in
             let baseline = try await bench.evnia.details(.picture, on: panel)
-            bench.forget()
+            bench.monitor.forgetSteps()
             _ = try await bench.evnia.apply(.sharpness(4), baseline: baseline, on: panel)
         },
         WireScenario("crosshair on") { bench, panel in
             let baseline = try await bench.evnia.details(.gaming, on: panel)
-            bench.forget()
+            bench.monitor.forgetSteps()
             _ = try await bench.evnia.apply(.crosshair(1), baseline: baseline, on: panel)
         },
         WireScenario("sharpness refused after a change elsewhere") { bench, panel in
             let baseline = try await bench.evnia.details(.picture, on: panel)
             bench.monitor[code: 0x87]?.current = 7
-            bench.forget()
+            bench.monitor.forgetSteps()
             _ = try await bench.evnia.apply(.sharpness(4), baseline: baseline, on: panel)
         },
         WireScenario("Ambiglow colour to red") { bench, panel in
             let baseline = try #require(try await bench.evnia.details(.lighting, on: panel).lighting)
-            bench.forget()
+            bench.monitor.forgetSteps()
             _ = try await bench.evnia.setRear(.color(.red), baseline: baseline, on: panel)
         },
         WireScenario("Ambiglow effect to Starry Night") { bench, panel in
             let baseline = try #require(try await bench.evnia.details(.lighting, on: panel).lighting)
-            bench.forget()
+            bench.monitor.forgetSteps()
             _ = try await bench.evnia.setRear(.effect(.starryNight), baseline: baseline, on: panel)
         },
         WireScenario("probe") { bench, _ in _ = try await bench.evnia.probe() },
@@ -73,17 +71,17 @@ struct WireScenario: Sendable, CustomTestStringConvertible {
     ]
 
     /// Runs on a fresh monitor and returns the wire transcript plus how the operation ended.
-    func transcript(_ make: (SimulatedMonitor) -> (Evnia, () -> [String], () -> Void)) async -> [String] {
+    func transcript() async -> [String] {
         let monitor = SimulatedMonitor()
         prepare(monitor)
-        let (evnia, lines, forget) = make(monitor)
+        let evnia = Evnia(simulating: monitor)
         do {
             let panel = try await evnia.poll()
-            forget()
-            try await run(WireBench(evnia: evnia, monitor: monitor, forget: forget), panel)
-            return lines() + ["→ ok"]
+            monitor.forgetSteps()
+            try await run(WireBench(evnia: evnia, monitor: monitor), panel)
+            return monitor.transcript + ["→ ok"]
         } catch {
-            return lines() + ["→ \(error)"]
+            return monitor.transcript + ["→ \(error)"]
         }
     }
 }

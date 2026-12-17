@@ -6,9 +6,7 @@ import Testing
 @Test(arguments: WireScenario.all)
 func wireLogMatchesPreSeamCapture(_ scenario: WireScenario) async throws {
     let expected = try #require(golden[scenario.name])
-    let actual = await scenario.transcript { monitor in
-        (Evnia(simulating: monitor), { monitor.transcript }, monitor.forgetSteps)
-    }
+    let actual = await scenario.transcript()
     #expect(actual == expected)
 }
 

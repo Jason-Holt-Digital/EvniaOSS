@@ -1,22 +1,22 @@
 #if DEBUG
 import Synchronization
 
-/// An in-memory Philips Evnia 34M2C5601QA at the DDC seam. It answers frames from its registers
+/// An in-memory Philips Evnia 34M2C5601QA at the DDC seam. It answers frames from the settings it stores
 /// the way the monitor does, skips settle waits, and records every wire step in order.
 final class SimulatedMonitor: DDCTransport {
-    struct Register {
+    struct Setting {
         var current: UInt16
         var maximum: UInt16
     }
 
-    enum Step: Equatable {
+    enum Step {
         case locate, open
         case write([UInt8], settle: Duration)
         case read(settle: Duration)
     }
 
     private struct State {
-        var registers: [UInt32: Register]
+        var settings: [UInt32: Setting]
         var replies: [[UInt8]] = []
         var steps: [Step] = []
     }
@@ -28,14 +28,14 @@ final class SimulatedMonitor: DDCTransport {
 
     private let state: Mutex<State>
 
-    init(registers: [UInt32: Register] = SimulatedMonitor.defaults) {
-        state = Mutex(State(registers: registers))
+    init(settings: [UInt32: Setting] = SimulatedMonitor.defaults) {
+        state = Mutex(State(settings: settings))
     }
 
-    /// Philips extension registers are keyed as 0xE2A0xx, standard VCP codes as themselves.
-    subscript(code code: UInt32) -> Register? {
-        get { state.withLock { $0.registers[code] } }
-        set { state.withLock { $0.registers[code] = newValue } }
+    /// Philips extension settings are keyed as 0xE2A0xx, standard VCP codes as themselves.
+    subscript(code code: UInt32) -> Setting? {
+        get { state.withLock { $0.settings[code] } }
+        set { state.withLock { $0.settings[code] = newValue } }
     }
 
     var steps: [Step] { state.withLock { $0.steps } }
@@ -49,7 +49,7 @@ final class SimulatedMonitor: DDCTransport {
             case .locate: ["locate"]
             case .open: ["open"]
             case .write(let frame, let settle):
-                ["write " + frame.map { String(format: "%02X", $0) }.joined(separator: " ")] + Self.wait(settle)
+                ["write " + hex(frame)] + Self.wait(settle)
             case .read(let settle): ["read"] + Self.wait(settle)
             }
         }
@@ -98,23 +98,23 @@ final class SimulatedMonitor: DDCTransport {
         let value = isExtension ? Array(payload.dropFirst(4)) : Array(payload.dropFirst(2))
         switch (payload[0], value.count) {
         case (0x01, 0):
-            state.replies.append(reply(to: code, echo: isExtension ? 0xE2 : payload[1], register: state.registers[code]))
+            state.replies.append(reply(to: code, echo: isExtension ? 0xE2 : payload[1], setting: state.settings[code]))
         case (0x03, 2):
-            state.registers[code]?.current = UInt16(value[0]) << 8 | UInt16(value[1])
+            state.settings[code]?.current = UInt16(value[0]) << 8 | UInt16(value[1])
         default:
             break
         }
     }
 
-    private static func reply(to code: UInt32, echo: UInt8, register: Register?) -> [UInt8] {
-        let result: UInt8 = register == nil ? 1 : 0
-        let maximum = register?.maximum ?? 0, current = register?.current ?? 0
+    private static func reply(to code: UInt32, echo: UInt8, setting: Setting?) -> [UInt8] {
+        let result: UInt8 = setting == nil ? 1 : 0
+        let maximum = setting?.maximum ?? 0, current = setting?.current ?? 0
         let bytes: [UInt8] = [0x6E, 0x88, 0x02, result, echo, 0,
                               UInt8(maximum >> 8), UInt8(maximum & 0xFF), UInt8(current >> 8), UInt8(current & 0xFF)]
         return bytes + [bytes.reduce(0x50, ^)]
     }
 
-    static let defaults: [UInt32: Register] = {
+    static let defaults: [UInt32: Setting] = {
         let values: [UInt32: (UInt16, UInt16)] = [
             0x10: (100, 100), 0x12: (50, 100), 0x62: (50, 100), 0x60: (0x2215, 0x2F12),
             0xDC: (31, 31), 0x87: (5, 10), 0xF0: (0, 255), 0x14: (5, 13), 0x72: (120, 255),
@@ -129,7 +129,7 @@ final class SimulatedMonitor: DDCTransport {
             // Ambiglow: Static Mode, blue, brightest. The maxima are the PHLC461's reply signatures.
             0xE2A019: (7, 5), 0xE2A01A: (6, 13), 0xE2A01C: (2, 2), 0xE2A01D: (0, 2),
         ]
-        return values.mapValues { Register(current: $0.0, maximum: $0.1) }
+        return values.mapValues { Setting(current: $0.0, maximum: $0.1) }
     }()
 }
 #endif
