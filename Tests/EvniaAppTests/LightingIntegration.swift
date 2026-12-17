@@ -18,7 +18,7 @@ import Testing
     let current = try #require(model.snapshot)
     print("Brightness \(brightness), contrast \(current.levels[.contrast] ?? -1), volume \(current.levels[.volume] ?? -1)")
     func observed(_ phase: String) async throws -> AmbiglowSnapshot {
-        while model.lightingBusy { try await Task.sleep(for: .milliseconds(20)) }
+        while model.isRunning(.lighting) { try await Task.sleep(for: .milliseconds(20)) }
         let state = try #require(model.lighting)
         print("\(phase): \(state.mode), color \(String(describing: state.color)), brightness \(String(describing: state.brightness)), speed \(String(describing: state.speed))")
         return state

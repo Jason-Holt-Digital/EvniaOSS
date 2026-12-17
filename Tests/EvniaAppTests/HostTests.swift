@@ -80,7 +80,7 @@ struct HostTests {
 
     private func settle(_ model: PanelModel) async throws {
         let deadline = ContinuousClock.now + .seconds(2)
-        while model.refreshing || model.lightingBusy || model.profileBusy || Level.allCases.contains(where: model.pending) {
+        while MonitorOperation.allCases.contains(where: model.isRunning) {
             try #require(ContinuousClock.now < deadline)
             try await Task.sleep(for: .milliseconds(5))
         }
@@ -97,7 +97,7 @@ struct HostTests {
         try await settle(model)
         #expect(await device.profiles.isEmpty)
         model.selectProfile(8, from: 31, revision: revision)
-        #expect(model.profileBusy && !model.canSelectProfile && model.readyID == nil)
+        #expect(model.isRunning(.profile) && !model.canSelectProfile && model.readyID == nil)
         model.set(.contrast, to: 25)
         #expect(!model.adjustBrightness(displayID: 27, step: 1))
         await #expect(throws: MonitorError.busy) { try await model.setBrightnessAndConfirm(75) }
@@ -107,7 +107,7 @@ struct HostTests {
         #expect(model.value(.brightness) == 35 && model.snapshot?.profile == 8)
         #expect(await device.profiles == [8])
         model.selectProfile(14, from: 8, revision: revision)
-        #expect(!model.profileBusy)
+        #expect(!model.isRunning(.profile))
         model.selectProfile(14, from: 8, revision: model.revision)
         try await settle(model)
         #expect(model.snapshot?.restrictions[.contrast] == "EasyRead")
@@ -128,13 +128,13 @@ struct HostTests {
         try await settle(model)
         model.selectProfile(8, from: 31, revision: model.revision)
         try await settle(model)
-        #expect(model.profileFailed && !model.canSelectProfile && model.readyID == nil)
+        #expect(model.unconfirmed(.profile) && !model.canSelectProfile && model.readyID == nil)
         #expect(model.value(.brightness) == nil && model.value(.contrast) == nil)
         #expect(model.value(.volume) == 0 && model.inputName == "USB-C 1")
         #expect(await device.profiles == [8])
         model.refresh()
         try await settle(model)
-        #expect(model.canSelectProfile && !model.profileFailed)
+        #expect(model.canSelectProfile && !model.unconfirmed(.profile))
     }
 
     @Test func profileRefusesHDRStaleAndDisconnectedTransitions() async throws {
@@ -145,19 +145,19 @@ struct HostTests {
         try await settle(model)
         #expect(!model.canSelectProfile)
         model.selectProfile(8, from: 32, revision: model.revision)
-        #expect(!model.profileBusy)
+        #expect(!model.isRunning(.profile))
         await device.useProfile(31)
         model.refresh()
         try await settle(model)
         for value in [31, 32, 0xE2, 0xE2A042] {
             model.selectProfile(value, from: 31, revision: model.revision)
         }
-        #expect(!model.profileBusy)
+        #expect(!model.isRunning(.profile))
         #expect(await device.profiles.isEmpty)
         model.selectProfile(8, from: 31, revision: model.revision)
         model.disconnect()
         try await settle(model)
-        #expect(model.snapshot == nil && !model.profileBusy && model.readyID == nil)
+        #expect(model.snapshot == nil && !model.isRunning(.profile) && model.readyID == nil)
     }
 
     #if DEBUG
@@ -192,7 +192,7 @@ struct HostTests {
         model.loadLighting(force: true)
         model.disconnect()
         try await settle(model)
-        #expect(model.lighting == nil && !model.lightingBusy)
+        #expect(model.lighting == nil && !model.isRunning(.lighting))
         #expect(await device.changes == 3)
     }
 
@@ -206,13 +206,13 @@ struct HostTests {
         let original = try #require(model.lighting)
         model.changeLighting(.brightness(.bright), from: original)
         try await settle(model)
-        #expect(model.lighting == nil && model.lightingFailed)
+        #expect(model.lighting == nil && model.unconfirmed(.lighting))
         #expect(model.readyID == 27 && model.value(.contrast) == 50)
         model.loadLighting()
-        #expect(!model.lightingBusy)
+        #expect(!model.isRunning(.lighting))
         model.loadLighting(force: true)
         try await settle(model)
-        #expect(model.lighting == original && !model.lightingFailed)
+        #expect(model.lighting == original && !model.unconfirmed(.lighting))
         #expect(await device.changes == 1)
     }
     #endif

@@ -56,7 +56,7 @@ struct QuickLighting: View {
     var body: some View {
         VStack(spacing: 12) {
             Button {
-                if model.lightingFailed {
+                if model.unconfirmed(.lighting) {
                     model.loadLighting(force: true)
                 } else {
                     withAnimation(reduceMotion ? nil : .smooth(duration: 0.18)) { expanded.toggle() }
@@ -67,7 +67,7 @@ struct QuickLighting: View {
                         .foregroundStyle(.indigo).frame(width: 18)
                     Text("Ambiglow").fontWeight(.medium)
                     Spacer(minLength: 4)
-                    if model.lightingBusy { ProgressView().controlSize(.mini) }
+                    if model.isRunning(.lighting) { ProgressView().controlSize(.mini) }
                     if let light = model.lighting {
                         if !expanded, let color = light.color {
                             ColorDot(color: color).help("Stored color: \(color.name)")
@@ -75,7 +75,7 @@ struct QuickLighting: View {
                         if !expanded { Text(light.mode.label) }
                         Image(systemName: expanded ? "chevron.up" : "chevron.down")
                             .font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                    } else if model.lightingFailed {
+                    } else if model.unconfirmed(.lighting) {
                         Label("Retry", systemImage: "arrow.clockwise")
                     } else {
                         Text("Checking…").foregroundStyle(.secondary)
@@ -84,25 +84,25 @@ struct QuickLighting: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .disabled(model.lighting == nil && !model.lightingFailed)
+            .disabled(model.lighting == nil && !model.unconfirmed(.lighting))
             .accessibilityLabel("Ambiglow")
             .accessibilityValue(summary)
-            .accessibilityHint(model.lightingFailed ? "Retry reading the lights" : "Show or hide rear lighting controls")
+            .accessibilityHint(model.unconfirmed(.lighting) ? "Retry reading the lights" : "Show or hide rear lighting controls")
             .keyboardShortcut("l", modifiers: .command)
             if let light = model.lighting, expanded {
                 LightingControls(model: model, light: light, compact: true)
-            } else if model.lightingFailed {
+            } else if model.unconfirmed(.lighting) {
                 Text("Lights unavailable. Check the monitor and retry.")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }
-        .onChange(of: model.refreshing || model.shortcutBusy || model.profileBusy, initial: true) { _, busy in
-            if !busy { model.loadLighting() }
+        .onChange(of: model.canStart(.lighting), initial: true) { _, ready in
+            if ready { model.loadLighting() }
         }
     }
 
     private var summary: String {
-        guard let light = model.lighting else { return model.lightingFailed ? "Unavailable" : "Checking" }
+        guard let light = model.lighting else { return model.unconfirmed(.lighting) ? "Unavailable" : "Checking" }
         let color = light.color.map { ", stored color \($0.name)" } ?? ""
         return light.mode.label + color + (expanded ? ", expanded" : ", collapsed")
     }
@@ -122,7 +122,7 @@ private struct LightingControls: View {
                 rows
             }
         }
-        .disabled(!model.supportsLightingEdits || model.lightingBusy || model.refreshing || model.shortcutBusy || model.profileBusy)
+        .disabled(!model.supportsLightingEdits || !model.canStart(.lighting))
         if !model.supportsLightingEdits {
             Text("Read only. Change Ambiglow on the monitor.")
                 .font(.callout).foregroundStyle(.secondary)
@@ -234,7 +234,7 @@ struct LightingView: View {
                         HStack {
                             Text("Rear lighting")
                             Spacer()
-                            if model.lightingBusy { ProgressView().controlSize(.small); Text("Checking…") }
+                            if model.isRunning(.lighting) { ProgressView().controlSize(.small); Text("Checking…") }
                         }
                     } footer: {
                         if light.color != nil && light.mode != .staticMode {
@@ -242,7 +242,7 @@ struct LightingView: View {
                         }
                     }
                 }.formStyle(.grouped)
-            } else if model.lightingFailed {
+            } else if model.unconfirmed(.lighting) {
                 ContentUnavailableView("Lights unavailable", systemImage: "lightbulb.slash",
                     description: Text("Check Ambiglow on the monitor and refresh."))
             } else {
@@ -250,8 +250,8 @@ struct LightingView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .onChange(of: model.refreshing || model.shortcutBusy || model.profileBusy, initial: true) { _, busy in
-            if !busy { model.loadLighting() }
+        .onChange(of: model.canStart(.lighting), initial: true) { _, ready in
+            if ready { model.loadLighting() }
         }
     }
 

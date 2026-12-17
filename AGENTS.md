@@ -23,7 +23,8 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 | Setting catalogue (VCP codes, accepted replies), Locks, SmartImage preset Changes, Setting Changes and their Guard reads | `Sources/EvniaKit/MonitorDetails.swift` |
 | Ambiglow values, reply checks, read order | `Sources/EvniaKit/Ambiglow.swift` |
 | Ambiglow Changes: allowed Changes, Baseline check, Effect verification | `Sources/EvniaKit/LightingChange.swift` |
-| App state: busy flags, coalesced Level Changes, Refresh, disconnect | `Sources/EvniaKit/PanelModel.swift` |
+| App state: coalesced Level Changes, Refresh, disconnect, Ambiglow snapshot | `Sources/EvniaKit/PanelModel.swift` |
+| Which Operations may run together, failure classes (Disconnected vs unconfirmed) | `Sources/EvniaKit/OperationGate.swift` |
 | Simulated monitor data (DEBUG only) | `Sources/EvniaKit/DemoReadouts.swift`; `PreviewDevice` in `Sources/EvniaApp/App.swift` (its `--preview-live` mode reads the real Monitor) |
 | App entry, menu bar item, wake and sleep handling | `Sources/EvniaApp/App.swift` |
 | Menu panel and SmartImage menu | `Sources/EvniaApp/Panel.swift` |
@@ -39,7 +40,7 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 
 - `swift test --jobs 3` runs every default test against Simulated monitors. CI steps are in `.github/workflows/ci.yml`.
 - `sh build-app.sh debug` builds the app; `sh build-app.sh fixture` builds one that cannot reach the Monitor. Preview launch arguments are in docs/DEVELOPMENT.md.
-- Kit tests: `Tests/EvniaKitTests` (frames, Level Changes and Brightness verification, Settings and Ambiglow). App tests: `Tests/EvniaAppTests` (`PanelModel` races, Brightness keys, Shortcuts).
+- Kit tests: `Tests/EvniaKitTests` (frames, Level Changes and Brightness verification, Settings and Ambiglow, the Operation gate table). App tests: `Tests/EvniaAppTests` (`PanelModel` races, Brightness keys, Shortcuts).
 - Code under `#if EVNIA_VERIFY` (`ControlTrial.swift`, `LightingIntegration.swift`) writes to the real Monitor. Compile with that flag or run that code only after Jason approves that specific run.
 - `swift run evnia`, `evnia --read` and `evnia --probe` only read. `evnia --verify-brightness=100:95:100` writes and needs the same approval.
 
