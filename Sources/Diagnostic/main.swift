@@ -31,6 +31,10 @@ do {
         print("Panel: \(levels.joined(separator: ", ")), SmartImage \(hex(panel.profile, 2)), input \(hex(panel.input.map(Int.init), 4)), locks \(panel.restrictions.isEmpty ? "none" : "\(panel.restrictions)")")
         guard let light = try await device.details(.lighting, on: panel).lighting else { throw MonitorError.invalidReply }
         print("Ambiglow: \(light.mode), color \(light.color.map { "\($0)" } ?? "none"), brightness \(light.brightness.map { "\($0)" } ?? "none"), speed \(light.speed.map { "\($0)" } ?? "none")")
+        for page in [DetailPage.picture, .gaming, .menus] {
+            let data = try await device.details(page, on: panel)
+            print("\(page.rawValue): \(page.items.map { "\($0) \(data[$0].map(String.init) ?? "none")" }.joined(separator: ", "))")
+        }
     case ["--probe"]:
         // Read-only Get requests from a fixed allowlist; prints the raw 11-byte replies.
         for reply in try await Evnia.shared.probe() {
