@@ -29,7 +29,7 @@ Click the monitor icon in the menu bar to open the panel.
   <img src="docs/screenshots/all-controls-ambiglow.png" alt="All controls, Ambiglow page" width="813">
 
   <img src="docs/screenshots/all-controls-picture.png" alt="All controls, Picture page" width="405"> <img src="docs/screenshots/all-controls-gaming.png" alt="All controls, Gaming page" width="405">
-- **Brightness keys (optional).** Turn this on in Settings and your keyboard's brightness keys adjust the Evnia in 5% steps whenever the active window is on it. Your other displays keep their normal behaviour. If the Evnia's mode locks brightness (Smart MBR, for example), the keys go to macOS as usual.
+- **Brightness keys (optional).** Turn this on in Settings and your keyboard's brightness keys adjust the Evnia in 5% steps whenever the active window is on it. Your other displays keep their normal behaviour.
 - **Open at login (optional)**, off by default.
 
   <img src="docs/screenshots/settings.png" alt="Settings: brightness keys and open at login" width="346">
