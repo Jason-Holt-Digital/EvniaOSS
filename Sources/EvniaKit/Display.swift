@@ -11,17 +11,31 @@ struct Display: Equatable {
     let edid: String
     let port: Int?
 
+    static let monitorVendor = 0x410C, monitorProduct = 0xC461, monitorName = "34M2C5601QA"
+
+    /// Whether the EDID names the one model EvniaOSS controls. `unique` adds the connection checks.
+    var isMonitorModel: Bool {
+        vendor == Self.monitorVendor && product == Self.monitorProduct
+            && name == Self.monitorName && manufacturer == "PHL"
+    }
+
     static func unique(_ displays: [Display]) throws -> Display {
         let matches = displays.filter {
-            $0.vendor == 0x410C && $0.product == 0xC461
+            $0.vendor == monitorVendor && $0.product == monitorProduct
         }
         guard let display = matches.first else { throw MonitorError.targetMissing }
         guard matches.count == 1 else { throw MonitorError.ambiguousTarget }
-        guard display.name == "34M2C5601QA", display.manufacturer == "PHL",
-              !display.edid.isEmpty, display.port != nil
+        guard display.isMonitorModel, !display.edid.isEmpty, display.port != nil
         else { throw MonitorError.targetMissing }
         return display
     }
+}
+
+/// An external display as the registry lists it, before any check that it is the Monitor.
+struct SurveyedDisplay: Equatable {
+    let display: Display
+    /// The `DCPAVServiceProxy` on the same port, or nil when there is none or more than one.
+    let proxyID: UInt64?
 }
 
 struct Target: Equatable {
@@ -30,22 +44,7 @@ struct Target: Equatable {
     let displayID: CGDirectDisplayID
 
     static func discover() throws -> Target {
-        let displays: [Display] = try entries("IOMobileFramebuffer") { entry in
-            guard property(entry, "external") as? Bool == true,
-                  let attributes = property(entry, "DisplayAttributes") as? [String: Any],
-                  let product = attributes["ProductAttributes"] as? [String: Any],
-                  let vendor = product["LegacyManufacturerID"] as? Int,
-                  let model = product["ProductID"] as? Int
-            else { return nil }
-            return Display(
-                name: product["ProductName"] as? String ?? "",
-                manufacturer: product["ManufacturerID"] as? String ?? "",
-                vendor: vendor, product: model,
-                edid: property(entry, "EDID UUID") as? String ?? "",
-                port: port(entry, prefix: "dispext")
-            )
-        }
-        let display = try Display.unique(displays)
+        let display = try Display.unique(externalDisplays())
         var count: UInt32 = 0
         guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else {
             throw MonitorError.targetMissing
@@ -60,18 +59,49 @@ struct Target: Equatable {
         guard let displayID = matches.first else { throw MonitorError.targetMissing }
         guard matches.count == 1 else { throw MonitorError.ambiguousTarget }
 
-        let proxies: [UInt64] = try entries("DCPAVServiceProxy") { entry in
-            guard property(entry, "Location") as? String == "External",
-                  port(entry, prefix: "dcpext") == display.port else { return nil }
+        let proxies = try externalProxies().filter { $0.port == display.port }
+        guard let proxy = proxies.first else { throw MonitorError.serviceUnavailable }
+        guard proxies.count == 1 else { throw MonitorError.ambiguousTarget }
+        return Target(display: display, proxyID: proxy.id, displayID: displayID)
+    }
+
+    /// Every external display, whatever its model, with the DDC service on its port when there is exactly one.
+    /// Reads the registry only.
+    static func survey() throws -> [SurveyedDisplay] {
+        let proxies = try externalProxies()
+        return try externalDisplays().map { display in
+            let matches = display.port == nil ? [] : proxies.filter { $0.port == display.port }
+            return SurveyedDisplay(display: display, proxyID: matches.count == 1 ? matches[0].id : nil)
+        }
+    }
+
+    private static func externalDisplays() throws -> [Display] {
+        try entries("IOMobileFramebuffer") { entry in
+            guard property(entry, "external") as? Bool == true,
+                  let attributes = property(entry, "DisplayAttributes") as? [String: Any],
+                  let product = attributes["ProductAttributes"] as? [String: Any],
+                  let vendor = product["LegacyManufacturerID"] as? Int,
+                  let model = product["ProductID"] as? Int
+            else { return nil }
+            return Display(
+                name: product["ProductName"] as? String ?? "",
+                manufacturer: product["ManufacturerID"] as? String ?? "",
+                vendor: vendor, product: model,
+                edid: property(entry, "EDID UUID") as? String ?? "",
+                port: port(entry, prefix: "dispext")
+            )
+        }
+    }
+
+    private static func externalProxies() throws -> [(port: Int?, id: UInt64)] {
+        try entries("DCPAVServiceProxy") { entry in
+            guard property(entry, "Location") as? String == "External" else { return nil }
             var id: UInt64 = 0
             guard IORegistryEntryGetRegistryEntryID(entry, &id) == KERN_SUCCESS else {
                 throw MonitorError.serviceUnavailable
             }
-            return id
+            return (port(entry, prefix: "dcpext"), id)
         }
-        guard let id = proxies.first else { throw MonitorError.serviceUnavailable }
-        guard proxies.count == 1 else { throw MonitorError.ambiguousTarget }
-        return Target(display: display, proxyID: id, displayID: displayID)
     }
 
     // On Apple silicon, dispextN and dcpextN are sibling controllers, not parent and child.

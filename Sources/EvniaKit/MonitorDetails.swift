@@ -24,7 +24,7 @@ package enum DetailPage: String, CaseIterable, Sendable {
     }
 }
 
-package enum Item: UInt32, Sendable {
+package enum Item: UInt32, CaseIterable, Sendable {
     case profile = 0xDC, sharpness = 0x87, smartContrast = 0xF0, gamma = 0x72, temperature = 0x14
     case colorSpace = 0xE2A020, adaptiveSync = 0xE2A040, mbr = 0xE2A002, mbrSync = 0xE2A003
     case response = 0xEB, lowLag = 0xE2A007, crosshair = 0xE2A004, shadows = 0xE2A044

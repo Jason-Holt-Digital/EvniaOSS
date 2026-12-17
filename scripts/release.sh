@@ -51,10 +51,11 @@ app="$(sh build-app.sh release | tail -n 1)"
 ditto "$app" "$dist/$name.app"
 app="$dist/$name.app"
 
-# Sign Sparkle's helpers inside-out, then the framework, then the app (never --deep).
+# Sign Sparkle's helpers inside-out, then the framework, the Diagnostic, then the app (never --deep).
 framework="$app/Contents/Frameworks/Sparkle.framework"
 for code in "$framework/Versions/B/XPCServices/Installer.xpc" "$framework/Versions/B/XPCServices/Downloader.xpc" \
-    "$framework/Versions/B/Autoupdate" "$framework/Versions/B/Updater.app" "$framework" "$app"; do
+    "$framework/Versions/B/Autoupdate" "$framework/Versions/B/Updater.app" "$framework" \
+    "$app/Contents/Helpers/evnia" "$app"; do
     codesign --force --options runtime --timestamp --preserve-metadata=entitlements --sign "$identity" "$code"
 done
 codesign --verify --strict --deep "$app"

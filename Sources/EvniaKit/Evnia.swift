@@ -90,6 +90,13 @@ extension Evnia {
     }
 }
 
+extension Evnia {
+    /// Read-only: lists every external display, and reads Philips ones with Get and Capabilities requests only.
+    package func report() throws -> DisplayReport {
+        try DisplayReport.collect(over: transport)
+    }
+}
+
 extension Evnia: PanelDevice {
     package nonisolated var supportsLightingEdits: Bool { true }
 

@@ -13,10 +13,12 @@ case "$configuration" in
 esac
 export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
 swift build --jobs 3 -c "$configuration" --product EvniaMenu -Xswiftc -warnings-as-errors "$@"
+swift build --jobs 3 -c "$configuration" --product evnia -Xswiftc -warnings-as-errors "$@"
 bin="$(swift build -c "$configuration" --show-bin-path)"
 app="$bin/$appName.app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks" "$app/Contents/Helpers"
 cp "$bin/EvniaMenu" "$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw Info.plist)"
+cp "$bin/evnia" "$app/Contents/Helpers/evnia"
 rm -rf "$app/Contents/Frameworks/Sparkle.framework"
 ditto "$bin/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
 cp Info.plist "$app/Contents/"
@@ -39,6 +41,7 @@ elif [ "$appName" = "$name Fixture" ]; then
 else
     plutil -replace CFBundleIdentifier -string local.evnia.paused "$app/Contents/Info.plist"
 fi
+codesign --force --sign - --timestamp=none "$app/Contents/Helpers/evnia"
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict "$app"
 printf '%s\n' "$app"

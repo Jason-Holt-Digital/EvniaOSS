@@ -30,7 +30,7 @@ final class ConnectedMonitor {
 
     init(over transport: any DDCTransport) throws {
         target = try transport.locate()
-        link = try transport.open(target)
+        link = try transport.open(proxy: target.proxyID)
         self.transport = transport
     }
 
