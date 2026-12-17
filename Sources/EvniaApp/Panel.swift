@@ -52,7 +52,7 @@ struct Panel: View {
                         .keyboardShortcut("q", modifiers: .command)
                 }
                 .buttonStyle(.borderless)
-                .foregroundStyle(.primary.opacity(0.82))
+                .foregroundStyle(.secondary)
                 .padding(.top, -5)
             }
         }
@@ -61,9 +61,15 @@ struct Panel: View {
         .fixedSize(horizontal: false, vertical: true)
         .background {
             if opaque { Color(nsColor: .windowBackgroundColor) }
-            else if model.snapshot != nil {
-                RadialGradient(colors: [.indigo.opacity(0.13), .clear], center: .topLeading,
-                               startRadius: 0, endRadius: 275)
+            else {
+                // The popover's glass takes on the brightness of what's behind it while its content keeps
+                // the system appearance, so labels lose contrast over very dark or light windows.
+                // A material follows the appearance instead.
+                Rectangle().fill(.thickMaterial)
+                if model.snapshot != nil {
+                    RadialGradient(colors: [.indigo.opacity(0.13), .clear], center: .topLeading,
+                                   startRadius: 0, endRadius: 275)
+                }
             }
         }
         .onDisappear { settings.showPreferences = false }
@@ -78,7 +84,7 @@ struct Panel: View {
             MonitorGlyph(online: model.snapshot != nil)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Philips Evnia").font(.system(size: 16, weight: .semibold))
-                Text("34M2C5601QA").font(.subheadline).foregroundStyle(.primary.opacity(0.75))
+                Text("34M2C5601QA").font(.subheadline).foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
             Spacer()
@@ -103,13 +109,13 @@ struct Panel: View {
                 HStack(spacing: 8) {
                     Image(systemName: symbol).frame(width: 18)
                         .font(.system(size: hero ? 17 : 14, weight: .medium))
-                        .foregroundStyle(hero ? Color.orange : Color.primary)
+                        .foregroundStyle(hero ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary))
                     Text(title).font(hero ? .system(size: 15, weight: .semibold) : .body.weight(.medium))
                     Spacer()
                     if model.pending(level) { ProgressView().controlSize(.mini) }
                     Text("\(value)%")
                         .font(hero ? .system(size: 20, weight: .semibold, design: .rounded) : .body.weight(.medium))
-                        .foregroundStyle(.primary.opacity(hero ? 1 : 0.8)).monospacedDigit()
+                        .foregroundStyle(hero ? .primary : .secondary).monospacedDigit()
                 }.accessibilityHidden(true)
                 Slider(value: Binding(get: { Double(value) }, set: { model.set(level, to: Int($0.rounded())) }),
                        in: 0...100) { Text(title) }
