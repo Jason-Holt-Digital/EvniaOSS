@@ -151,7 +151,7 @@ extension Evnia: PanelDevice {
         let monitor = try connect(to: snapshot)
         let values: Readouts
         switch page {
-        case .lighting: values = try Readouts(values: [:], lighting: monitor.lighting())
+        case .lighting: values = try Readouts(values: [:], lighting: Ambiglow(monitor: monitor).read())
         default: values = try Readouts.checked(page.items, read: monitor.detail)
         }
         try monitor.validate()
@@ -164,7 +164,7 @@ extension Evnia: PanelDevice {
 
     package func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot,
                          on snapshot: PanelSnapshot) async throws -> AmbiglowSnapshot {
-        try self.change(on: snapshot) { try $0.setRear(change, baseline: baseline) }
+        try self.change(on: snapshot) { try Ambiglow(monitor: $0).apply(change, from: baseline) }
     }
 }
 

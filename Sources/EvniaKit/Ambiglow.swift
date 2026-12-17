@@ -1,3 +1,8 @@
+import Foundation
+import OSLog
+
+private let lightLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "EvniaKit", category: "ambiglow")
+
 public enum AmbiglowMode: UInt8, CaseIterable, Sendable {
     case off = 0, followVideo = 1, colorShift = 3, colorWave = 4
     case colorBreathing = 5, starryNight = 6, staticMode = 7
@@ -88,18 +93,6 @@ public struct AmbiglowSnapshot: Equatable, Sendable {
         }
     }
 
-    static func checked(read: (AmbiglowItem) throws -> [UInt8]) throws -> Self {
-        let first = try read(.mode)
-        var replies = [first]
-        for item in try order(first: first).dropFirst() {
-            let reply = try read(item)
-            let current = try item.current(reply)
-            if item == .mode && current != first[9] { throw Failure.unstable(.mode) }
-            replies.append(reply)
-        }
-        return try Self(replies: replies)
-    }
-
     public init(replies: [[UInt8]]) throws {
         guard let first = replies.first else { throw Failure.incomplete }
         let order = try Self.order(first: first)
@@ -120,5 +113,111 @@ public struct AmbiglowSnapshot: Equatable, Sendable {
               (brightness != nil) == AmbiglowItem.brightness.isAvailable(in: mode),
               (speed != nil) == AmbiglowItem.speed.isAvailable(in: mode)
         else { throw Failure.unknownValue }
+    }
+}
+
+/// Reads and changes Ambiglow on one connected Monitor. It owns the read order, Marker reads,
+/// Pre-read, Settle waits, Readback and logging, so one call is one safe Ambiglow Operation.
+struct Ambiglow {
+    let monitor: ConnectedMonitor
+
+    /// One checked Ambiglow snapshot: each Effect's settings read twice, Marker reads before each
+    /// Effect read, and every repeated value required to agree.
+    func read() throws -> AmbiglowSnapshot {
+        do {
+            let snapshot = try readSnapshot()
+            lightLog.info("snapshot \(String(describing: snapshot), privacy: .public)")
+            return snapshot
+        } catch {
+            lightLog.error("read failed: \(String(describing: error), privacy: .public)")
+            throw error
+        }
+    }
+
+    /// One user-chosen Change from the Baseline the user saw. Sends at most one Set and never retries.
+    func apply(_ change: LightingChange, from baseline: AmbiglowSnapshot) throws -> AmbiglowSnapshot {
+        lightLog.notice("change \(String(describing: change), privacy: .public) from \(String(describing: baseline), privacy: .public)")
+        do {
+            let result = try perform(change, from: baseline)
+            lightLog.notice("confirmed \(String(describing: result), privacy: .public)")
+            return result
+        } catch {
+            lightLog.error("change failed: \(String(describing: error), privacy: .public)")
+            throw error
+        }
+    }
+
+    private func readSnapshot() throws -> AmbiglowSnapshot {
+        // Philips extension replies don't name the Setting. A Marker read before each Effect read
+        // exposes lagged replies even when two consecutive extension replies would look equal.
+        var marker = Feature.brightness
+        func get(_ item: AmbiglowItem) throws -> [UInt8] {
+            try Task.checkCancellation()
+            try monitor.validate()
+            if item == .mode {
+                try markerRead(marker)
+                marker = .volume
+            }
+            let reply = try monitor.exchange(item.getFrame, wait: .extended)
+            lightLog.info("read \(String(describing: item), privacy: .public): \(hex(reply), privacy: .public)")
+            return reply
+        }
+        let first = try get(.mode)
+        var replies = [first]
+        for item in try AmbiglowSnapshot.order(first: first).dropFirst() {
+            let reply = try get(item)
+            let current = try item.current(reply)
+            if item == .mode && current != first[9] { throw AmbiglowSnapshot.Failure.unstable(.mode) }
+            replies.append(reply)
+        }
+        let snapshot = try AmbiglowSnapshot(replies: replies)
+        try monitor.validate()
+        return snapshot
+    }
+
+    private func perform(_ change: LightingChange, from baseline: AmbiglowSnapshot) throws -> AmbiglowSnapshot {
+        guard change.allowed(on: baseline) else { throw MonitorError.unsupported }
+        guard try read() == baseline else { throw MonitorError.unsafeBaseline }
+        if case .effect = change { try confirmEffect(baseline.mode, afterSet: false) }
+        try monitor.validate()
+        try Task.checkCancellation()
+        if change.matches(baseline, baseline: baseline) { return baseline }
+        let settle: Duration = switch change {
+        case .effect: .milliseconds(1800)
+        case .brightness, .color, .speed: .milliseconds(200)
+        }
+        lightLog.notice("send \(hex(change.setFrame), privacy: .public)")
+        try monitor.send(change.setFrame, settle: settle)
+        if case .effect(let mode) = change { try confirmEffect(mode, afterSet: true) }
+        let actual = try read()
+        try monitor.validate()
+        guard change.matches(actual, baseline: baseline) else { throw MonitorError.updateNotConfirmed }
+        return actual
+    }
+
+    private enum Step { case marker(Feature), effect }
+
+    private func confirmEffect(_ mode: AmbiglowMode, afterSet: Bool) throws {
+        // Alternating Marker reads make one- and two-reply lags visible across identical Effect reads.
+        let steps: [Step] = afterSet ? [.marker(.volume), .effect, .marker(.brightness), .effect, .marker(.volume)]
+                                     : [.marker(.brightness), .effect, .marker(.volume), .effect, .marker(.brightness)]
+        for step in steps {
+            try Task.checkCancellation()
+            try monitor.validate()
+            switch step {
+            case .marker(let feature):
+                try markerRead(feature)
+            case .effect:
+                let reply = try monitor.exchange(AmbiglowItem.mode.getFrame, wait: .extended)
+                lightLog.info("marker mode: \(hex(reply), privacy: .public)")
+                guard try AmbiglowItem.mode.current(reply) == mode.rawValue else { throw MonitorError.updateNotConfirmed }
+            }
+        }
+    }
+
+    private func markerRead(_ feature: Feature) throws {
+        let reading = try monitor.read(feature)
+        lightLog.info("marker \(String(describing: feature), privacy: .public): \(hex(reading.reply), privacy: .public)")
+        guard reading.percent != nil else { throw MonitorError.invalidReply }
     }
 }

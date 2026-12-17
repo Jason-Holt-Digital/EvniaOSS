@@ -20,13 +20,13 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 | Finding the one Monitor and its Target in the IORegistry | `Sources/EvniaKit/Display.swift` |
 | The `Evnia` actor (serializes Operations, the only one on the IOKit transport), Brightness verification, the read-only probe | `Sources/EvniaKit/Evnia.swift` |
 | The DDC transport port (`DDCTransport`, `DDCLink`) and its IOKit adapter | `Sources/EvniaKit/Transport.swift` |
-| `ConnectedMonitor`: one Operation's link to its Target, Target checks, Settle waits around Readings, Marker reads, Ambiglow logging | `Sources/EvniaKit/ConnectedMonitor.swift` |
+| `ConnectedMonitor`: one Operation's link to its Target, Target checks, Settle waits around Readings, Marker reads | `Sources/EvniaKit/ConnectedMonitor.swift` |
 | Refused and unconfirmed Changes: `ChangeFailure`, `Refusal`, and the rule that sorts a step's error by whether a Set write was attempted | `Sources/EvniaKit/ChangeFailure.swift` |
 | `SimulatedMonitor` (DEBUG only): the transport adapter for tests, with stored Settings, wire transcript and faults | `Sources/EvniaKit/SimulatedMonitor.swift` |
 | Levels, `Edit`, `PanelSnapshot`, the `PanelDevice` protocol | `Sources/EvniaKit/Controls.swift` |
 | Setting catalogue (VCP codes, accepted replies), Locks, SmartImage preset Changes, Setting Changes and their Guard reads | `Sources/EvniaKit/MonitorDetails.swift` |
-| Ambiglow values, reply checks, read order | `Sources/EvniaKit/Ambiglow.swift` |
-| Ambiglow Changes: allowed Changes, Baseline check, Effect verification | `Sources/EvniaKit/LightingChange.swift` |
+| Ambiglow values and reply checks; the `Ambiglow` module that reads a snapshot and applies one Change (read order, Marker reads, Pre-read, Effect confirmation, Settle waits after a Set, Readback, logging) | `Sources/EvniaKit/Ambiglow.swift` |
+| Ambiglow Change values: which Changes an Effect allows, the Set frame, what the Readback must match | `Sources/EvniaKit/LightingChange.swift` |
 | App state: coalesced Level Changes, Refresh, disconnect, Ambiglow snapshot | `Sources/EvniaKit/PanelModel.swift` |
 | Which Operations may run together, failure classes (Disconnected vs unconfirmed) | `Sources/EvniaKit/OperationGate.swift` |
 | Preview data (DEBUG only, to be replaced by `SimulatedMonitor`) | `Sources/EvniaKit/DemoReadouts.swift`; `PreviewDevice` in `Sources/EvniaApp/App.swift` (its `--preview-live` mode reads the real Monitor) |
@@ -44,7 +44,7 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 
 - `swift test --jobs 3` runs every default test against Simulated monitors. CI steps are in `.github/workflows/ci.yml`.
 - `sh build-app.sh debug` builds the app; `sh build-app.sh fixture` builds one that cannot reach the Monitor. Preview launch arguments are in docs/DEVELOPMENT.md.
-- Kit tests: `Tests/EvniaKitTests` (frames, Level Changes and Brightness verification, refused vs unconfirmed Changes, Settings and Ambiglow, the Operation gate table, golden wire logs (Ambiglow and per operation), Simulated monitor faults). App tests: `Tests/EvniaAppTests` (`PanelModel` races, Brightness keys, Shortcuts).
+- Kit tests: `Tests/EvniaKitTests` (frames, Level Changes and Brightness verification, refused vs unconfirmed Changes, Settings, Ambiglow through the `Ambiglow` module on a Simulated monitor (`AmbiglowTests`), the Operation gate table, golden wire logs (`AmbiglowWireTests` and per operation), Simulated monitor faults). App tests: `Tests/EvniaAppTests` (`PanelModel` races, Brightness keys, Shortcuts).
 - Code under `#if EVNIA_VERIFY` (`ControlTrial.swift`, `LightingIntegration.swift`) writes to the real Monitor. Compile with that flag or run that code only after Jason approves that specific run.
 - `swift run evnia`, `evnia --read` and `evnia --probe` only read. `evnia --verify-brightness=100:95:100` writes and needs the same approval.
 

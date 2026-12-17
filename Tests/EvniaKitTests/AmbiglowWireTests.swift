@@ -66,16 +66,3 @@ func ambiglowChangeWire(from effect: AmbiglowMode, change: LightingChange, set: 
     #expect(frames(monitor) == expected)
     #expect(result != baseline || set == nil)
 }
-func reply(_ value: UInt8, max: UInt8) -> [UInt8] {
-    let bytes: [UInt8] = [0x6E, 0x88, 2, 0, 0xE2, 0, 0, max, 0, value]
-    return bytes + [bytes.reduce(0x50, ^)]
-}
-
-func marker(_ probe: LightingChange.Probe, mode: AmbiglowMode) -> [UInt8] {
-    let bytes: [UInt8] = switch probe {
-    case .brightness: [0x6E, 0x88, 2, 0, 0x10, 0, 0, 100, 0, 100]
-    case .volume: [0x6E, 0x88, 2, 0, 0x62, 0, 0, 100, 0, 50]
-    case .mode: [0x6E, 0x88, 2, 0, 0xE2, 0, 0, 5, 0, mode.rawValue]
-    }
-    return bytes + [bytes.reduce(0x50, ^)]
-}
