@@ -1,0 +1,73 @@
+public enum Feature: UInt8, CaseIterable, Sendable {
+    case brightness = 0x10, contrast = 0x12, volume = 0x62, input = 0x60
+}
+
+public struct Reading: Sendable, Equatable {
+    public let current: UInt16
+    public let maximum: UInt16
+    public let reply: [UInt8]
+}
+
+public enum MonitorError: Error, Equatable {
+    case targetMissing, ambiguousTarget, connectionChanged, serviceUnavailable
+    case transport(Int32), invalidReply, unsupported
+    case unsafeBaseline, dimNotConfirmed, restoreUnconfirmed
+    case outOfRange, updateNotConfirmed, busy
+}
+
+enum DDC {
+    private static func packet(_ payload: [UInt8]) -> [UInt8] {
+        let bytes = [0x80 | UInt8(payload.count)] + payload
+        return bytes + [bytes.reduce(0x6E ^ 0x51, ^)]
+    }
+
+    static func query(_ feature: Feature) -> [UInt8] {
+        packet([0x01, feature.rawValue])
+    }
+
+    static func query(detail item: Item) -> [UInt8] {
+        packet(item.extended ? [0x01, 0xE2, 0xA0, item.code] : [0x01, item.code])
+    }
+
+    static func adjustment(_ change: DetailChange, baseline: Readouts, fresh: Readouts) throws -> [UInt8] {
+        let value = try change.value(baseline: baseline, fresh: fresh)
+        // The high byte of 8D controls screen blanking and must remain zero.
+        return packet([0x03, change.item.code, 0, value])
+    }
+
+    static func adjustment(_ level: Level, to value: Int) throws -> [UInt8] {
+        guard (0...100).contains(value) else { throw MonitorError.outOfRange }
+        return packet([0x03, level.feature.rawValue, 0, UInt8(value)])
+    }
+
+    static func profile(_ value: Int) throws -> [UInt8] {
+        guard Item.sdrProfiles[value] != nil else { throw MonitorError.unsupported }
+        return packet([0x03, Item.profile.code, 0, UInt8(value)])
+    }
+
+    enum Brightness: UInt8 {
+        case dip = 95, original = 100
+
+        var packet: [UInt8] {
+            DDC.packet([0x03, Feature.brightness.rawValue, 0, rawValue])
+        }
+    }
+
+    static func decode(_ bytes: [UInt8], for feature: Feature) throws(MonitorError) -> Reading {
+        try decode(bytes, echo: feature.rawValue)
+    }
+
+    static func decode(_ bytes: [UInt8], echo: UInt8) throws(MonitorError) -> Reading {
+        guard bytes.count == 11, bytes[0] == 0x6E, bytes[1] == 0x88,
+              bytes[2] == 0x02, bytes[4] == echo,
+              bytes[5] <= 1, bytes.reduce(0x50, ^) == 0
+        else { throw .invalidReply }
+        if bytes[3] == 1 { throw .unsupported }
+        guard bytes[3] == 0 else { throw .invalidReply }
+        return Reading(
+            current: UInt16(bytes[8]) << 8 | UInt16(bytes[9]),
+            maximum: UInt16(bytes[6]) << 8 | UInt16(bytes[7]),
+            reply: bytes
+        )
+    }
+}

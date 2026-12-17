@@ -1,0 +1,363 @@
+import Testing
+@testable import EvniaKit
+
+private func sample(_ item: Item, _ value: UInt16, _ max: UInt16) -> Reading {
+    let bytes: [UInt8] = [0x6E, 0x88, 2, 0, item.extended ? 0xE2 : item.code, 0,
+                          UInt8(max >> 8), UInt8(truncatingIfNeeded: max),
+                          UInt8(value >> 8), UInt8(truncatingIfNeeded: value)]
+    return Reading(current: value, maximum: max, reply: bytes + [bytes.reduce(0x50, ^)])
+}
+
+@Test func noDisruptiveRequestsInSections() {
+    let items = Set(DetailPage.allCases.flatMap(\.items))
+    for item in items {
+        let frame = DDC.query(detail: item)
+        #expect(frame[1] == 1)
+        #expect(frame.reduce(0x6E ^ 0x51, ^) == 0)
+        #expect(![0x04,0x05,0x08,0x0B,0x0C,0xD6,0xC9,0xA4,0xF6,0xE2A038,0xE2A042].contains(item.rawValue))
+    }
+    #expect(DDC.query(detail: .mbr) == [0x84, 1, 0xE2, 0xA0, 2, 0xFA])
+    #expect(DDC.query(detail: .kvm) == [0x84, 1, 0xE2, 0xA0, 0x15, 0xED])
+    #expect(DDC.query(detail: .adaptiveSync) == [0x84, 1, 0xE2, 0xA0, 0x40, 0xB8])
+}
+
+private func light(mode: UInt8 = 6, color: UInt8 = 6, brightness: UInt8 = 2,
+                   speed: UInt8 = 0) throws -> AmbiglowSnapshot {
+    func pair(_ value: UInt8, _ max: UInt8) -> [UInt8] {
+        let reply: [UInt8] = [0x6E,0x88,2,0,0xE2,0,0,max,0,value]
+        return reply + [reply.reduce(0x50, ^)]
+    }
+    let m = pair(mode, 5), c = pair(color, 13), b = pair(brightness, 2), s = pair(speed, 2)
+    let replies: [[UInt8]] = switch mode {
+    case 0: [m,m]
+    case 1: [m,b,m,b]
+    case 7: [m,b,c,m,c,b]
+    default: [m,b,c,s,c,b,m,s]
+    }
+    return try AmbiglowSnapshot(replies: replies)
+}
+
+@Test func staleOrInactiveLightingRepliesCannotBecomeEdits() throws {
+    let m: [UInt8] = [0x6E,0x88,2,0,0xE2,0,0,5,0,6,0x55]
+    let c: [UInt8] = [0x6E,0x88,2,0,0xE2,0,0,13,0,6,0x5D]
+    let b: [UInt8] = [0x6E,0x88,2,0,0xE2,0,0,2,0,2,0x56]
+    let s: [UInt8] = [0x6E,0x88,2,0,0xE2,0,0,2,0,0,0x54]
+    let still: [UInt8] = [0x6E,0x88,2,0,0xE2,0,0,5,0,7,0x54]
+    let off: [UInt8] = [0x6E,0x88,2,0,0xE2,0,0,5,0,0,0x53]
+    let original = try light()
+    let normal = [m,b,c,s,c,b,m,s]
+    for i in normal.indices {
+        var stale = normal
+        stale[i] = normal[(i + 7) % 8]
+        #expect(throws: AmbiglowSnapshot.Failure.self) {
+            try LightingChange.speed(.normal).perform(baseline: original,
+                read: { try AmbiglowSnapshot(replies: stale) }, validate: {}, probe: { _ in [] },
+                send: { _ in Issue.record("Unexpected lighting write") })
+        }
+    }
+    var replies = [still,b,c,c,still]
+    #expect(throws: AmbiglowSnapshot.Failure.invalid(.mode)) {
+        try AmbiglowSnapshot.checked { _ in replies.removeFirst() }
+    }
+    #expect(replies == [still])
+    #expect(try light(mode: 7).speed == nil)
+    let inactive = try AmbiglowSnapshot(replies: [off,off])
+    #expect(inactive.mode == .off && inactive.color == nil && inactive.brightness == nil && inactive.speed == nil)
+    #expect(throws: AmbiglowSnapshot.Failure.unstable(.mode)) { try AmbiglowSnapshot(replies: [off,m]) }
+    #expect(!LightingChange.brightness(.bright).allowed(on: inactive))
+    #expect(!LightingChange.speed(.high).allowed(on: inactive))
+    #expect(!LightingChange.color(.violet).allowed(on: inactive))
+}
+
+@Test func lightingReplayAndLimits() throws {
+    let baseline = try light()
+    #expect(baseline.mode == .starryNight && baseline.speed == .low)
+    #expect(baseline.brightness == .brightest && baseline.color == .blue)
+    #expect(!AmbiglowItem.color.isAvailable(in: .followVideo))
+    #expect(!AmbiglowItem.speed.isAvailable(in: .staticMode))
+    let frames: [(LightingChange, LightingChange, AmbiglowSnapshot, [UInt8], [UInt8])] = [
+        (.brightness(.brighter), .brightness(.brightest), try light(brightness: 1),
+         [0x1C,0,1,0xE5], [0x1C,0,2,0xE6]),
+        (.brightness(.bright), .brightness(.brightest), try light(brightness: 0),
+         [0x1C,0,0,0xE4], [0x1C,0,2,0xE6]),
+        (.color(.azure), .color(.blue), try light(color: 7), [0x1A,0,7,0xE5], [0x1A,0,6,0xE4]),
+        (.speed(.normal), .speed(.low), try light(speed: 1), [0x1D,0,1,0xE4], [0x1D,0,0,0xE5])
+    ]
+    for (forward, reverse, target, out, back) in frames {
+        var actual = baseline
+        var sent: [[UInt8]] = []
+        let changed = try forward.perform(baseline: baseline, read: { actual }, validate: {}, probe: { _ in [] }) {
+            sent.append($0)
+            actual = target
+        }
+        let restored = try reverse.perform(baseline: changed, read: { actual }, validate: {}, probe: { _ in [] }) {
+            sent.append($0)
+            actual = baseline
+        }
+        #expect(changed == target && restored == baseline)
+        let prefix: [UInt8] = [0x86,3,0xE2,0xA0]
+        #expect(sent == [prefix + out, prefix + back])
+        #expect(throws: MonitorError.unsafeBaseline) {
+            try reverse.perform(baseline: changed, read: { actual }, validate: {}, probe: { _ in [] }, send: { sent.append($0) })
+        }
+        #expect(sent.count == 2)
+        #expect(throws: MonitorError.updateNotConfirmed) {
+            try forward.perform(baseline: baseline, read: { actual }, validate: {}, probe: { _ in [] }, send: { _ in })
+        }
+        #expect(throws: MonitorError.updateNotConfirmed) {
+            try forward.perform(baseline: baseline, read: { actual }, validate: {}, probe: { _ in [] }) { _ in
+                actual = try light(color: 7, brightness: 1, speed: 1)
+            }
+        }
+    }
+    let m: [UInt8] = [0x6E,0x88,2,0,0xE2,0,0,5,0,6,0x55]
+    let c: [UInt8] = [0x6E,0x88,2,0,0xE2,0,0,13,0,6,0x5D]
+    let b: [UInt8] = [0x6E,0x88,2,0,0xE2,0,0,2,0,2,0x56]
+    let s: [UInt8] = [0x6E,0x88,2,0,0xE2,0,0,2,0,0,0x54]
+    #expect(throws: AmbiglowSnapshot.Failure.unstable(.brightness)) {
+        try AmbiglowSnapshot(replies: [m,b,c,s,c,s,m,s])
+    }
+}
+
+private func proof(_ probe: LightingChange.Probe, mode: AmbiglowMode) -> [UInt8] {
+    let bytes: [UInt8] = switch probe {
+    case .brightness: [0x6E,0x88,2,0,0x10,0,0,100,0,100]
+    case .volume: [0x6E,0x88,2,0,0x62,0,0,100,0,50]
+    case .mode: [0x6E,0x88,2,0,0xE2,0,0,5,0,mode.rawValue]
+    }
+    return bytes + [bytes.reduce(0x50, ^)]
+}
+
+@Test func staticTransitionRejectsStaleMarkersWithoutRecovery() throws {
+    let active = try light(mode: 7), requested = try light()
+    let before: [LightingChange.Probe] = [.brightness, .mode, .volume, .mode, .brightness]
+    let after: [LightingChange.Probe] = [.volume, .mode, .brightness, .mode, .volume]
+    let packets = before.map { proof($0, mode: .staticMode) } + after.map { proof($0, mode: .starryNight) }
+    for lag in 0...2 {
+        for at in packets.indices {
+            var received: [LightingChange.Probe] = []
+            var sent: [[UInt8]] = []
+            let result = Result {
+                try LightingChange.effect(.starryNight).perform(baseline: active,
+                    read: { sent.isEmpty ? active : requested }, validate: {}, probe: { item in
+                        let index = received.count
+                        received.append(item)
+                        if lag > 0 && index >= at {
+                            return index < lag ? [] : packets[index - lag]
+                        }
+                        return packets[index]
+                    }, send: { sent.append($0) })
+            }
+            if lag == 0 {
+                #expect(try result.get() == requested)
+                #expect(received == before + after)
+            } else {
+                #expect(throws: (any Error).self) { try result.get() }
+            }
+            #expect(sent.count == (lag == 0 || at >= 5 ? 1 : 0))
+            if !sent.isEmpty { #expect(sent == [[0x86,3,0xE2,0xA0,0x19,0,6,0xE7]]) }
+        }
+    }
+}
+
+@Test func effectChangeUsesTheNewPresetsOwnReadings() throws {
+    let original = try light()
+    let other = try light(mode: 3, color: 7, brightness: 1, speed: 2)
+    var actual = original
+    var sent: [[UInt8]] = []
+    let result = try LightingChange.effect(.colorShift).perform(baseline: original, read: { actual }, validate: {},
+                                                              probe: { proof($0, mode: actual.mode) }) {
+        sent.append($0)
+        actual = other
+    }
+    #expect(result == other)
+    #expect(LightingChange.effect(.off).allowed(on: other))
+    #expect(LightingChange.brightness(.bright).allowed(on: other))
+    let returned = try LightingChange.effect(.starryNight).perform(baseline: other, read: { actual }, validate: {},
+                                                                  probe: { proof($0, mode: actual.mode) }) {
+        sent.append($0)
+        actual = original
+    }
+    #expect(returned == original)
+    #expect(sent == [[0x86,3,0xE2,0xA0,0x19,0,3,0xE2], [0x86,3,0xE2,0xA0,0x19,0,6,0xE7]])
+}
+
+@Test func catalogueMatchesModelAndOnlyExposesActiveParameters() throws {
+    #expect(LightingChange.effects.map(\.rawValue) == [1,3,4,5,6,7])
+    #expect(AmbiglowMode(rawValue: 2) == nil)
+    #expect(AmbiglowColor.allCases == [.rainbow, .white, .red, .rose, .magenta, .violet, .blue, .azure,
+                                       .cyan, .aqua, .green, .pear, .yellow, .orange])
+    #expect(AmbiglowBrightness.allCases == [.bright, .brighter, .brightest])
+    #expect(AmbiglowSpeed.allCases == [.low, .normal, .high])
+    for mode in AmbiglowMode.allCases {
+        let baseline = try light(mode: mode.rawValue)
+        #expect(LightingChange.brightness(.brighter).allowed(on: baseline) == (mode != .off))
+        #expect(LightingChange.color(.red).allowed(on: baseline) == ![.off,.followVideo].contains(mode))
+        #expect(LightingChange.speed(.high).allowed(on: baseline) == [3,4,5,6].contains(mode.rawValue))
+        for destination in AmbiglowMode.allCases where destination != mode {
+            var actual = baseline
+            var sent: [[UInt8]] = []
+            let result = try LightingChange.effect(destination).perform(
+                baseline: baseline, read: { actual }, validate: {}, probe: { proof($0, mode: actual.mode) }
+            ) {
+                sent.append($0)
+                actual = try light(mode: destination.rawValue)
+            }
+            let code = destination.rawValue
+            #expect(sent == [[0x86,3,0xE2,0xA0,0x19,0,code,0xE1 ^ code]])
+            #expect(result.mode == destination)
+        }
+    }
+}
+
+@Test(arguments: AmbiglowMode.allCases)
+func exactParameterFramesAndInactiveRejection(mode: AmbiglowMode) throws {
+    let m = mode.rawValue
+    func check(_ change: LightingChange, _ suffix: [UInt8], _ before: AmbiglowSnapshot,
+               _ after: AmbiglowSnapshot, _ active: Bool) throws {
+        var actual = before
+        var sent: [[UInt8]] = []
+        let result = Result {
+            try change.perform(baseline: before, read: { actual }, validate: {},
+                probe: { _ in Issue.record("Unexpected effect sequence"); return [] }) {
+                    sent.append($0)
+                    actual = after
+                }
+        }
+        if active {
+            #expect(try result.get() == after)
+            #expect(sent == [[0x86,3,0xE2,0xA0] + suffix])
+        } else {
+            #expect(throws: MonitorError.unsupported) { try result.get() }
+            #expect(sent.isEmpty)
+        }
+    }
+    for (index, color) in AmbiglowColor.allCases.enumerated() {
+        let raw = UInt8(index)
+        try check(.color(color), [0x1A,0,raw,0xE2 ^ raw], light(mode: m,color: raw == 0 ? 1 : 0),
+                  light(mode: m,color: raw), ![0,1].contains(m))
+    }
+    for (index, value) in AmbiglowBrightness.allCases.enumerated() {
+        let raw = UInt8(index)
+        try check(.brightness(value), [0x1C,0,raw,0xE4 ^ raw], light(mode: m,brightness: raw == 0 ? 1 : 0),
+                  light(mode: m,brightness: raw), m != 0)
+    }
+    for (index, value) in AmbiglowSpeed.allCases.enumerated() {
+        let raw = UInt8(index)
+        try check(.speed(value), [0x1D,0,raw,0xE5 ^ raw], light(mode: m,speed: raw == 0 ? 1 : 0),
+                  light(mode: m,speed: raw), [3,4,5,6].contains(m))
+    }
+}
+
+@Test func smartImageUsesOnlyKnownSDRChoices() throws {
+    let modes = [0,1,3,4,5,6,7,8,11,14,31]
+    #expect(Item.sdrProfiles.keys.sorted() == modes)
+    #expect(modes.compactMap { Item.sdrProfiles[$0] } == [
+        "Standard","FPS","Movie","Game 1","Game 2","Racing","RTS","Economy","LowBlue","EasyRead","Smart Uniformity"
+    ])
+    for mode in modes {
+        let previous = mode == 31 ? 0 : 31
+        var sent: [[UInt8]] = []
+        var validations = 0
+        try ProfileChange(requested: mode).perform(from: previous,
+            read: { sample(.profile, UInt16(sent.isEmpty ? previous : mode), 31) },
+            validate: { validations += 1 }, send: { sent.append($0) })
+        #expect(sent == [[0x84,3,0xDC,0,UInt8(mode),0x64 ^ UInt8(mode)]])
+        #expect(validations == 2)
+    }
+    for mode in -1...256 where !modes.contains(mode) {
+        #expect(throws: MonitorError.unsupported) { try DDC.profile(mode) }
+    }
+}
+
+@Test func smartImageRefusesUnknownHDRStaleAndFailedReplies() throws {
+    for previous: Int? in [nil,32,33,34,35,36,38,0xE2,0xFF,1] {
+        #expect(throws: MonitorError.unsafeBaseline) {
+            try ProfileChange(requested: 1).perform(from: previous, read: { sample(.profile, 1, 31) },
+                validate: {}, send: { _ in Issue.record("Unexpected preset change") })
+        }
+    }
+    for reading in [sample(.profile,14,31), sample(.profile,31,255), sample(.profile,32,31)] {
+        #expect(throws: MonitorError.unsafeBaseline) {
+            try ProfileChange(requested: 1).perform(from: 31, read: { reading },
+                validate: {}, send: { _ in Issue.record("Stale preset changed") })
+        }
+    }
+    var sends = 0
+    #expect(throws: MonitorError.updateNotConfirmed) {
+        try ProfileChange(requested: 1).perform(from: 31, read: { sample(.profile,31,31) },
+            validate: {}, send: { _ in sends += 1 })
+    }
+    #expect(sends == 1)
+}
+
+@Test func rejectsStaleAndOutOfDomainExtendedReplies() throws {
+    let data: [Item: Reading] = [.profile: sample(.profile, 14, 31), .mbr: sample(.mbr, 3, 20),
+                                 .mbrSync: sample(.mbrSync, 0, 1)]
+    var order: [Item] = []
+    let readings = try Readouts.checked([.profile, .mbr, .mbrSync]) { item in
+        order.append(item)
+        return try #require(data[item])
+    }
+    #expect(order == [.mbr, .mbrSync, .profile, .mbrSync, .mbr])
+    #expect(readings.restrictions == [.brightness: "Smart MBR", .contrast: "EasyRead"])
+    var count = 0
+    #expect(throws: MonitorError.invalidReply) {
+        try Readouts.checked([.profile, .mbr, .mbrSync]) { item in
+            count += 1
+            if count == 5 { return sample(.mbr, 0, 20) }
+            return try #require(data[item])
+        }
+    }
+    #expect(!Item.kvm.accepts(sample(.kvm, 3, 2)))
+    #expect(!Item.horizontal.accepts(sample(.horizontal, 8, 7)))
+    #expect(Item.sniper.accepts(sample(.sniper, 3, 2)))
+    #expect(Item.colorSpace.accepts(sample(.colorSpace, 2, 1)))
+    #expect(Item.size.accepts(sample(.size, 7, 0x107)))
+    #expect(!Item.size.accepts(sample(.size, 8, 0x107)))
+    #expect(Item.input.accepts(sample(.input, 0x2215, 0x2F12)))
+    #expect(!Item.input.accepts(sample(.input, 0xFF15, 0x2F12)))
+}
+
+@Test func typedChangesAndReadback() throws {
+    let changes: [(DetailChange, UInt16, UInt16, UInt8)] = [
+        (.mute(true), 2, 2, 1), (.mute(false), 1, 2, 2), (.sharpness(6), 5, 10, 6),
+        (.indicator(0), 2, 4, 0), (.resolutionNotice(true), 0, 2, 2), (.response(3), 0, 3, 3)
+    ]
+    for (change, previous, max, expected) in changes {
+        let item = change.item
+        let baseline = Readouts(values: [item: sample(item, previous, max), .profile: sample(.profile, 31, 31),
+                                         .multiView: sample(.multiView, 0, 0x200)], lighting: nil)
+        var sent: [[UInt8]] = []
+        let value = try change.perform(baseline: baseline, read: { key in
+            if !sent.isEmpty { return sample(key, UInt16(expected), max) }
+            return try #require(baseline.values[key])
+        }, validate: {}, send: { sent.append($0) })
+        let packet = try #require(sent.first)
+        #expect(sent.count == 1)
+        #expect(Array(packet.prefix(5)) == [0x84, 3, item.code, 0, expected])
+        #expect(packet.reduce(0x6E ^ 0x51, ^) == 0)
+        #expect(value.current == expected)
+        #expect(throws: MonitorError.updateNotConfirmed) {
+            try change.perform(baseline: baseline, read: { try #require(baseline.values[$0]) }, validate: {}, send: { _ in })
+        }
+    }
+}
+
+@Test func refusesSurprisingMuteValuesAndStaleOrLockedChanges() {
+    for current: UInt16 in [0, 3, 0x0102, 0x0201] {
+        let baseline = Readouts(values: [.mute: sample(.mute, current, 2)], lighting: nil)
+        #expect(throws: MonitorError.connectionChanged) {
+            try DetailChange.mute(true).value(baseline: baseline, fresh: baseline)
+        }
+    }
+    let baseline = Readouts(values: [.mute: sample(.mute, 2, 2), .sharpness: sample(.sharpness, 5, 10),
+                                     .profile: sample(.profile, 32, 31), .response: sample(.response, 0, 3),
+                                     .multiView: sample(.multiView, 0x200, 0x200)], lighting: nil)
+    #expect(throws: MonitorError.unsafeBaseline) { try DetailChange.sharpness(4).value(baseline: baseline, fresh: baseline) }
+    #expect(throws: MonitorError.unsafeBaseline) { try DetailChange.response(2).value(baseline: baseline, fresh: baseline) }
+    #expect(throws: MonitorError.connectionChanged) {
+        try DetailChange.mute(true).perform(baseline: baseline, read: { sample($0, 1, 2) },
+            validate: {}, send: { _ in Issue.record("Stale value produced a write") })
+    }
+}

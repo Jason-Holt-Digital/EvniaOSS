@@ -1,0 +1,305 @@
+import AppKit
+import EvniaKit
+import Testing
+@testable import EvniaApp
+
+private actor Monitor: PanelDevice {
+    nonisolated let supportsLightingEdits = true
+    var edits: [Edit] = []
+    let fail: MonitorError?
+    var brightness = 100
+    var profile = 31
+    var profiles: [Int] = []
+    func useProfile(_ value: Int) { profile = value }
+
+    func selectProfile(_ requested: Int, on snapshot: PanelSnapshot) async throws -> PanelSnapshot {
+        profiles.append(requested)
+        try await Task.sleep(for: .milliseconds(50))
+        if let fail { throw fail }
+        guard snapshot.profile == profile else { throw MonitorError.unsafeBaseline }
+        profile = requested
+        brightness = requested == 8 ? 35 : 80
+        return poll()
+    }
+    var locked = false
+    func lock() { locked = true }
+    #if DEBUG
+    var demo = DemoReadouts()
+    var reads = 0
+    var changes = 0
+    func details(_ page: DetailPage, on snapshot: PanelSnapshot) async throws -> Readouts {
+        reads += 1
+        return try demo.read(page)
+    }
+
+    func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot,
+                 on snapshot: PanelSnapshot) async throws -> AmbiglowSnapshot {
+        changes += 1
+        if let fail { throw fail }
+        return try demo.apply(change, baseline: baseline)
+    }
+    #endif
+
+    init(fail: MonitorError? = nil) { self.fail = fail }
+
+    func poll() -> PanelSnapshot {
+        var result = PanelSnapshot(simulatedID: 27, levels: [.brightness: brightness, .contrast: 50, .volume: 0], input: 0x2215)
+        result.profile = profile
+        if profile == 14 { result.restrictions[.contrast] = "EasyRead" }
+        if locked { result.restrictions[.brightness] = "Smart MBR" }
+        return result
+    }
+
+    func change(_ level: Level, by edit: Edit, on snapshot: PanelSnapshot) async throws -> Int {
+        edits.append(edit)
+        if let fail { throw fail }
+        try await Task.sleep(for: .milliseconds(50))
+        let updated = edit.applying(to: snapshot.levels[level] ?? 0)
+        if level == .brightness { brightness = updated }
+        return updated
+    }
+}
+
+@MainActor
+struct HostTests {
+    @Test func shortcutModelConfirmsAndRefusesCompetingOrLockedChanges() async throws {
+        let device = Monitor()
+        let model = PanelModel(device: device)
+        #expect(try await model.freshBrightness() == 100)
+        #expect(try await model.setBrightnessAndConfirm(28) == 28)
+        #expect(try await model.freshBrightness() == 28)
+        model.set(.brightness, to: 35)
+        await #expect(throws: MonitorError.busy) { try await model.setBrightnessAndConfirm(1) }
+        try await settle(model)
+        await device.lock()
+        await #expect(throws: MonitorError.unsafeBaseline) { try await model.setBrightnessAndConfirm(50) }
+        #expect(try await model.freshBrightness() == 35)
+        #expect(!model.adjustBrightness(displayID: 27, step: 1))
+        #expect(await device.edits == [.absolute(28), .absolute(35)])
+    }
+
+    private func settle(_ model: PanelModel) async throws {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while model.refreshing || model.lightingBusy || model.profileBusy || Level.allCases.contains(where: model.pending) {
+            try #require(ContinuousClock.now < deadline)
+            try await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    @Test func profileRefreshesLevelsAndBlocksRaces() async throws {
+        let device = Monitor()
+        let model = PanelModel(device: device)
+        model.refresh()
+        try await settle(model)
+        let revision = model.revision
+        model.set(.brightness, to: 62)
+        model.selectProfile(8, from: 31, revision: revision)
+        try await settle(model)
+        #expect(await device.profiles.isEmpty)
+        model.selectProfile(8, from: 31, revision: revision)
+        #expect(model.profileBusy && !model.canSelectProfile && model.readyID == nil)
+        model.set(.contrast, to: 25)
+        #expect(!model.adjustBrightness(displayID: 27, step: 1))
+        await #expect(throws: MonitorError.busy) { try await model.setBrightnessAndConfirm(75) }
+        model.selectProfile(14, from: 31, revision: revision)
+        model.refresh()
+        try await settle(model)
+        #expect(model.value(.brightness) == 35 && model.snapshot?.profile == 8)
+        #expect(await device.profiles == [8])
+        model.selectProfile(14, from: 8, revision: revision)
+        #expect(!model.profileBusy)
+        model.selectProfile(14, from: 8, revision: model.revision)
+        try await settle(model)
+        #expect(model.snapshot?.restrictions[.contrast] == "EasyRead")
+        model.set(.contrast, to: 20)
+        #expect(!model.pending(.contrast))
+        #expect(await device.edits == [.absolute(62)])
+        await device.lock()
+        model.selectProfile(31, from: 14, revision: model.revision)
+        try await settle(model)
+        #expect(model.snapshot?.restrictions[.brightness] == "Smart MBR" && model.readyID == nil)
+        #expect(model.snapshot?.restrictions[.contrast] == nil)
+    }
+
+    @Test func profileFailureInvalidatesOnlyDependentSettings() async throws {
+        let device = Monitor(fail: .updateNotConfirmed)
+        let model = PanelModel(device: device)
+        model.refresh()
+        try await settle(model)
+        model.selectProfile(8, from: 31, revision: model.revision)
+        try await settle(model)
+        #expect(model.profileFailed && !model.canSelectProfile && model.readyID == nil)
+        #expect(model.value(.brightness) == nil && model.value(.contrast) == nil)
+        #expect(model.value(.volume) == 0 && model.inputName == "USB-C 1")
+        #expect(await device.profiles == [8])
+        model.refresh()
+        try await settle(model)
+        #expect(model.canSelectProfile && !model.profileFailed)
+    }
+
+    @Test func profileRefusesHDRStaleAndDisconnectedTransitions() async throws {
+        let device = Monitor()
+        let model = PanelModel(device: device)
+        await device.useProfile(32)
+        model.refresh()
+        try await settle(model)
+        #expect(!model.canSelectProfile)
+        model.selectProfile(8, from: 32, revision: model.revision)
+        #expect(!model.profileBusy)
+        await device.useProfile(31)
+        model.refresh()
+        try await settle(model)
+        for value in [31, 32, 0xE2, 0xE2A042] {
+            model.selectProfile(value, from: 31, revision: model.revision)
+        }
+        #expect(!model.profileBusy)
+        #expect(await device.profiles.isEmpty)
+        model.selectProfile(8, from: 31, revision: model.revision)
+        model.disconnect()
+        try await settle(model)
+        #expect(model.snapshot == nil && !model.profileBusy && model.readyID == nil)
+    }
+
+    #if DEBUG
+    @Test func lightingIsSharedAndPresetsAreIndependent() async throws {
+        let device = Monitor()
+        let model = PanelModel(device: device)
+        model.refresh()
+        try await settle(model)
+        #expect(await device.reads == 0)
+        model.loadLighting()
+        model.loadLighting()
+        try await settle(model)
+        let original = try #require(model.lighting)
+        #expect(await device.reads == 1)
+        #expect(await device.changes == 0)
+        model.changeLighting(.color(.azure), from: original)
+        model.changeLighting(.speed(.normal), from: original)
+        try await settle(model)
+        let azure = try #require(model.lighting)
+        #expect(azure.color == .azure && azure.speed == .low)
+        model.changeLighting(.speed(.normal), from: original)
+        #expect(await device.changes == 1)
+        model.changeLighting(.effect(.colorShift), from: azure)
+        try await settle(model)
+        let other = try #require(model.lighting)
+        #expect(other.mode == .colorShift && other.speed == .high)
+        model.changeLighting(.color(.blue), from: azure)
+        #expect(await device.changes == 2)
+        model.changeLighting(.effect(.starryNight), from: other)
+        try await settle(model)
+        #expect(model.lighting == azure)
+        model.loadLighting(force: true)
+        model.disconnect()
+        try await settle(model)
+        #expect(model.lighting == nil && !model.lightingBusy)
+        #expect(await device.changes == 3)
+    }
+
+    @Test func unconfirmedLightsRequireRefreshWithoutBreakingDailyControls() async throws {
+        let device = Monitor(fail: .updateNotConfirmed)
+        let model = PanelModel(device: device)
+        model.refresh()
+        try await settle(model)
+        model.loadLighting()
+        try await settle(model)
+        let original = try #require(model.lighting)
+        model.changeLighting(.brightness(.bright), from: original)
+        try await settle(model)
+        #expect(model.lighting == nil && model.lightingFailed)
+        #expect(model.readyID == 27 && model.value(.contrast) == 50)
+        model.loadLighting()
+        #expect(!model.lightingBusy)
+        model.loadLighting(force: true)
+        try await settle(model)
+        #expect(model.lighting == original && !model.lightingFailed)
+        #expect(await device.changes == 1)
+    }
+    #endif
+
+    @Test func keyEventsReachOnlyReadyHardware() async throws {
+        let device = Monitor()
+        let model = PanelModel(device: device)
+        let keys = KeySettings(model: model, defaults: nil, system: .init(
+            trusted: { true }, focusedDisplay: { 27 }, install: { _ in {} }
+        ))
+        #expect(!keys.enabled)
+        #expect(keys.router.status == .off)
+        keys.enabled = true
+        #expect(try !keys.router.send(0x020A00))
+        model.refresh()
+        try await settle(model)
+        #expect(model.readyID == 27)
+        #expect(model.inputName == "USB-C 1")
+        #expect(model.value(.volume) == 0)
+        #expect(try keys.router.send(0x020A00))
+        #expect(try keys.router.send(0x030A00))
+        #expect(try keys.router.send(0x030A01))
+        #expect(model.value(.brightness) == 90)
+        try await settle(model)
+        #expect(await device.edits == [.delta(-10)])
+        #expect(model.value(.brightness) == 90)
+        model.disconnect()
+        #expect(try !keys.router.send(0x030A01))
+        keys.enabled = false
+        #expect(keys.router.status == .off)
+    }
+
+    @Test func deniedPermissionDoesNotInstall() {
+        let keys = KeySettings(model: PanelModel(device: Monitor()), defaults: nil,
+                               system: .init(trusted: { false }, focusedDisplay: { nil },
+                                   install: { _ in Issue.record("Unexpected tap"); return nil }))
+        keys.enabled = true
+        #expect(keys.status == .needsAccessibility)
+    }
+
+    @Test func burstsClampingAndDisconnect() async throws {
+        let device = Monitor()
+        let model = PanelModel(device: device)
+        model.refresh()
+        try await settle(model)
+        for value in 1...40 { model.set(.volume, to: value) }
+        model.set(.volume, to: 150)
+        #expect(model.value(.volume) == 40)
+        try await settle(model)
+        #expect(await device.edits == [.absolute(40)])
+        model.set(.contrast, to: 23)
+        model.disconnect()
+        model.refresh()
+        try await settle(model)
+        #expect(await device.edits == [.absolute(40)])
+        #expect(model.value(.contrast) == 50)
+    }
+
+    @Test func overlappingEditsKeepLastTarget() async throws {
+        let device = Monitor()
+        let model = PanelModel(device: device)
+        model.refresh()
+        try await settle(model)
+        model.set(.volume, to: 44)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while await device.edits.isEmpty {
+            try #require(ContinuousClock.now < deadline)
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        model.set(.volume, to: 13)
+        model.set(.volume, to: 11)
+        #expect(model.value(.volume) == 11)
+        try await settle(model)
+        #expect(await device.edits == [.absolute(44), .absolute(11)])
+        #expect(model.value(.volume) == 11)
+    }
+
+    @Test(arguments: [MonitorError.updateNotConfirmed, .connectionChanged])
+    func failedAdjustmentRejectsFutureKeys(reason: MonitorError) async throws {
+        let model = PanelModel(device: Monitor(fail: reason))
+        model.refresh()
+        try await settle(model)
+        model.set(.brightness, to: 90)
+        try await settle(model)
+        #expect(model.readyID == nil)
+        #expect(!model.adjustBrightness(displayID: 27, step: 1))
+        #expect(model.value(.brightness) == nil)
+        #expect((model.snapshot == nil) == (reason == .connectionChanged))
+    }
+}
