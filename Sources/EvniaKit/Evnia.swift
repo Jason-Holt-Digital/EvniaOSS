@@ -17,7 +17,7 @@ public actor Evnia {
     }
 
     #if DEBUG
-    init(simulating monitor: SimulatedMonitor) {
+    package init(simulating monitor: SimulatedMonitor) {
         self.init(transport: monitor)
     }
     #endif

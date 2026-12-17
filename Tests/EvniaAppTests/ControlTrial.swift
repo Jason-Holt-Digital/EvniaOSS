@@ -243,7 +243,8 @@ private final class Check {
 private actor Fixture: PanelDevice {
     enum Fault: CaseIterable { case none, cancelled, uncertain, disconnect, ignoredRestore, badBaseline }
     var state = PanelSnapshot(simulatedID: 8, levels: [.brightness: 100, .contrast: 50, .volume: 50], input: 0x2215)
-    var data = DemoReadouts()
+    let monitor = SimulatedMonitor()
+    lazy var simulated = Evnia(simulating: monitor)
     let fault: Fault
     var changes = 0
 
@@ -273,13 +274,16 @@ private actor Fixture: PanelDevice {
         return value
     }
 
-    func details(_ page: DetailPage, on snapshot: PanelSnapshot) async throws -> Readouts { try data.read(page) }
+    func details(_ page: DetailPage, on snapshot: PanelSnapshot) async throws -> Readouts {
+        try await simulated.details(page, on: simulated.poll())
+    }
 
     func apply(_ change: DetailChange, baseline: Readouts, on snapshot: PanelSnapshot) async throws -> Reading {
         changes += 1
-        var updated = data
-        let result = try updated.apply(change, baseline: baseline)
-        if changes < 2 || fault != .ignoredRestore { data = updated }
+        let code = change.item.rawValue
+        let before = monitor[code: code]
+        let result = try await simulated.apply(change, baseline: baseline, on: simulated.poll())
+        if changes >= 2 && fault == .ignoredRestore { monitor[code: code] = before }
         try response()
         return result
     }

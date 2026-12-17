@@ -205,53 +205,55 @@ private actor PreviewDevice: PanelDevice {
     let live: Bool
     let noLighting: Bool
     nonisolated var supportsLightingEdits: Bool { !live && !offline && !noLighting }
-    var values: [Level: Int] = [.brightness: 67, .contrast: 52, .volume: 28]
-    var demo = DemoReadouts()
+    private let simulated: Evnia
 
     init(offline: Bool, live: Bool, noLighting: Bool) {
         self.offline = offline
         self.live = live
         self.noLighting = noLighting
+        let monitor = SimulatedMonitor()
+        for (feature, value) in [(Feature.brightness, 67), (.contrast, 52), (.volume, 28)] {
+            monitor[code: UInt32(feature.rawValue)]?.current = UInt16(value)
+        }
+        monitor[code: 0xE2A019]?.current = UInt16(AmbiglowMode.starryNight.rawValue)
+        simulated = Evnia(simulating: monitor)
+    }
+
+    private var device: Evnia {
+        get throws {
+            guard !offline else { throw MonitorError.targetMissing }
+            return live ? Evnia.shared : simulated
+        }
     }
 
     func poll() async throws -> PanelSnapshot {
-        if live { return try await Evnia.shared.poll() }
-        guard !offline else { throw MonitorError.targetMissing }
-        return try demo.snapshot(levels: values)
+        try await device.poll()
     }
 
     func selectProfile(_ requested: Int, on snapshot: PanelSnapshot) async throws -> PanelSnapshot {
-        guard !live, !offline, try demo.snapshot(levels: values).profile == snapshot.profile else {
-            throw MonitorError.unsafeBaseline
-        }
-        try await Task.sleep(for: .milliseconds(300))
-        try demo.selectProfile(requested)
-        values[.brightness] = requested == 8 ? 35 : 67
-        return try demo.snapshot(levels: values)
+        guard !live else { throw MonitorError.unsupported }
+        return try await device.selectProfile(requested, on: snapshot)
     }
 
     func change(_ level: Level, by edit: Edit, on snapshot: PanelSnapshot) async throws -> Int {
-        guard !live, !offline, let old = values[level] else { throw MonitorError.serviceUnavailable }
-        let updated = edit.applying(to: old)
-        values[level] = updated
-        return updated
+        guard !live else { throw MonitorError.unsupported }
+        return try await device.change(level, by: edit, on: snapshot)
     }
 
     func details(_ page: DetailPage, on snapshot: PanelSnapshot) async throws -> Readouts {
-        if live { return try await Evnia.shared.details(page, on: snapshot) }
         if noLighting && page == .lighting { throw MonitorError.unsupported }
-        return try demo.read(page)
+        return try await device.details(page, on: snapshot)
     }
 
     func apply(_ change: DetailChange, baseline: Readouts, on snapshot: PanelSnapshot) async throws -> Reading {
         guard !live else { throw MonitorError.unsupported }
-        return try demo.apply(change, baseline: baseline)
+        return try await device.apply(change, baseline: baseline, on: snapshot)
     }
 
     func setRear(_ change: LightingChange, baseline: AmbiglowSnapshot,
                  on snapshot: PanelSnapshot) async throws -> AmbiglowSnapshot {
-        guard !live, !offline, !noLighting else { throw MonitorError.unsupported }
-        return try demo.apply(change, baseline: baseline)
+        guard supportsLightingEdits else { throw MonitorError.unsupported }
+        return try await device.setRear(change, baseline: baseline, on: snapshot)
     }
 }
 #endif
