@@ -97,9 +97,9 @@ struct BrightnessIntentTests {
     @Test func modeLockBusyOrChangedDisplayRejectsSet() async {
         let f = IntentDisplay()
         let failures: [(MonitorError, BrightnessShortcutError)] = [
-            (.unsafeBaseline, .locked), (.busy, .busy), (.connectionChanged, .changed),
-            (.targetMissing, .unavailable), (.ambiguousTarget, .unavailable),
-            (.serviceUnavailable, .unavailable), (.unsupported, .unavailable),
+            (.unsafeBaseline, .locked), (.busy, .busy), (.connectionChanged, .disconnected),
+            (.targetMissing, .disconnected), (.ambiguousTarget, .unavailable),
+            (.serviceUnavailable, .disconnected), (.unsupported, .unavailable),
             (.updateNotConfirmed, .notConfirmed), (.invalidReply, .notConfirmed),
             (.transport(-1), .notConfirmed), (.outOfRange, .outOfRange)
         ]
@@ -114,12 +114,12 @@ struct BrightnessIntentTests {
     @Test func changeFailuresMapToWhatTheShortcutSays() async {
         let f = IntentDisplay()
         let failures: [(ChangeFailure, BrightnessShortcutError)] = [
-            (.refused(.notAllowed), .locked), (.refused(.staleBaseline), .locked),
+            (.refused(.notAllowed), .locked), (.refused(.staleBaseline), .notChanged),
             (.refused(.outOfRange), .outOfRange), (.refused(.unsupported), .unavailable),
-            (.refused(.disconnected(.connectionChanged)), .changed),
-            (.refused(.disconnected(.targetMissing)), .unavailable),
+            (.refused(.disconnected(.connectionChanged)), .disconnected),
+            (.refused(.disconnected(.targetMissing)), .disconnected),
             (.refused(.unreadable(.invalidReply)), .unavailable),
-            (.unconfirmed(.updateNotConfirmed), .notConfirmed), (.unconfirmed(.connectionChanged), .changed),
+            (.unconfirmed(.updateNotConfirmed), .notConfirmed), (.unconfirmed(.connectionChanged), .disconnected),
             (.unconfirmed(.transport(-1)), .notConfirmed), (.unconfirmed(nil), .notConfirmed),
         ]
         for (failure, expected) in failures {
@@ -133,10 +133,12 @@ struct BrightnessIntentTests {
 
     @Test func readFailureNeverReturnsZero() async {
         let f = IntentDisplay()
-        for error in [MonitorError.invalidReply, .transport(-1), .targetMissing, .ambiguousTarget] {
+        for error in [MonitorError.invalidReply, .transport(-1), .ambiguousTarget] {
             f.failure = error
             await #expect(throws: BrightnessShortcutError.unavailable) { try await f.get() }
         }
+        f.failure = MonitorError.targetMissing
+        await #expect(throws: BrightnessShortcutError.disconnected) { try await f.get() }
         #expect(f.requested.isEmpty)
     }
 

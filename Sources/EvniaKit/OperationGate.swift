@@ -6,13 +6,30 @@ package enum ChangeSubject: Hashable, Sendable {
     case level(Level), profile, lighting
 }
 
-enum OperationFailure: Equatable {
+/// What the app says about a ChangeSubject after its last Operation failed.
+package enum ChangeNotice: Hashable, Sendable {
+    /// A Refused change: the Monitor is unchanged, so the last Reading stays. "Not changed".
+    case notChanged
+    /// An Unconfirmed change: the Reading is hidden until a Refresh. "Couldn't confirm".
+    case couldNotConfirm
+    /// The Ambiglow read failed, so there is nothing to change yet.
+    case unreadable
+}
+
+package enum OperationFailure: Error, Equatable {
     case disconnected(MonitorError)
+    case refused
     case unconfirmed
 
     init(_ error: any Error) {
-        if let reason = (error as? ChangeFailure)?.reason ?? error as? MonitorError, reason.disconnects {
+        if let failure = error as? OperationFailure {
+            self = failure
+        } else if let reason = (error as? ChangeFailure)?.reason ?? error as? MonitorError, reason.disconnects {
             self = .disconnected(reason)
+        } else if case .refused = error as? ChangeFailure {
+            self = .refused
+        } else if error as? MonitorError == .busy {
+            self = .refused
         } else {
             self = .unconfirmed
         }

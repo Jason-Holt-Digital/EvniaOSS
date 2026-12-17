@@ -117,7 +117,11 @@ extension Lock {
 
 extension PanelModel {
     func unavailableLabel(_ level: Level) -> String {
-        if snapshot?.availability(level) == .unavailable && unconfirmed(.profile) { return "Refresh SmartImage" }
-        return unconfirmed(.level(level)) ? "Not confirmed. Refresh." : "Unavailable"
+        if snapshot?.availability(level) == .unavailable && notice(.profile) == .couldNotConfirm { return "Refresh SmartImage" }
+        return notice(.level(level)) == .couldNotConfirm ? "Couldn’t confirm. Refresh." : "Unavailable"
+    }
+
+    func notChanged(_ subject: ChangeSubject) -> Bool {
+        notice(subject) == .notChanged
     }
 }

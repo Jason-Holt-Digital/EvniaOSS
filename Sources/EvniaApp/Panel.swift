@@ -113,6 +113,7 @@ struct Panel: View {
                     Text(title).font(hero ? .system(size: 15, weight: .semibold) : .body.weight(.medium))
                     Spacer()
                     if model.pending(level) { ProgressView().controlSize(.mini) }
+                    if model.notChanged(.level(level)) { Text("Not changed").font(.caption).foregroundStyle(.secondary) }
                     Text("\(value)%")
                         .font(hero ? .system(size: 20, weight: .semibold, design: .rounded) : .body.weight(.medium))
                         .foregroundStyle(hero ? .primary : .secondary).monospacedDigit()
@@ -120,7 +121,7 @@ struct Panel: View {
                 Slider(value: Binding(get: { Double(value) }, set: { model.set(level, to: Int($0.rounded())) }),
                        in: 0...100) { Text(title) }
                     .labelsHidden()
-                    .accessibilityValue("\(value) percent")
+                    .accessibilityValue(model.notChanged(.level(level)) ? "\(value) percent, not changed" : "\(value) percent")
                     .controlSize(hero ? .extraLarge : .large)
                     .tint(.accentColor)
                     .disabled(!model.canStart(.level))
@@ -171,7 +172,7 @@ struct SmartImageMenu: View {
                 Text("Applying…")
             }.frame(minHeight: 34)
         } else if let current, Item.sdrProfiles[current] != nil, current == model.snapshot?.profile,
-                  !model.unconfirmed(.profile) {
+                  model.notice(.profile) != .couldNotConfirm {
             let revision = model.revision
             DisplayMenu(title: "SmartImage", current: current, options: Item.sdrProfiles.keys.sorted(),
                         symbol: compact ? "photo.on.rectangle" : nil,
@@ -180,13 +181,16 @@ struct SmartImageMenu: View {
             }
             .disabled(!model.canSelectProfile)
             .help("Choose an SDR picture preset. The monitor may change brightness, contrast and color.")
+            if model.notChanged(.profile) {
+                Text("Not changed").font(.caption).foregroundStyle(.secondary)
+            }
         } else {
             LabeledContent("SmartImage", value: unavailable).frame(minHeight: 34)
         }
     }
 
     private var unavailable: String {
-        if model.unconfirmed(.profile) { return "Not confirmed. Refresh." }
+        if model.notice(.profile) == .couldNotConfirm { return "Couldn’t confirm. Refresh." }
         guard let current else { return "Unavailable" }
         if current != model.snapshot?.profile { return "Refresh needed" }
         return "HDR · Use monitor"

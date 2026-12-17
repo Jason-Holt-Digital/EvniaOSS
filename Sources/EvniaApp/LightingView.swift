@@ -56,7 +56,7 @@ struct QuickLighting: View {
     var body: some View {
         VStack(spacing: 12) {
             Button {
-                if model.unconfirmed(.lighting) {
+                if failed {
                     model.loadLighting(force: true)
                 } else {
                     withAnimation(reduceMotion ? nil : .smooth(duration: 0.18)) { expanded.toggle() }
@@ -75,8 +75,9 @@ struct QuickLighting: View {
                         if !expanded { Text(light.mode.label) }
                         Image(systemName: expanded ? "chevron.up" : "chevron.down")
                             .font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                    } else if model.unconfirmed(.lighting) {
-                        Label("Retry", systemImage: "arrow.clockwise")
+                    } else if failed {
+                        Label(model.notice(.lighting) == .couldNotConfirm ? "Refresh" : "Retry",
+                              systemImage: "arrow.clockwise")
                     } else {
                         Text("Checking…").foregroundStyle(.secondary)
                     }
@@ -84,16 +85,16 @@ struct QuickLighting: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .disabled(model.lighting == nil && !model.unconfirmed(.lighting))
+            .disabled(model.lighting == nil && !failed)
             .accessibilityLabel("Ambiglow")
             .accessibilityValue(summary)
-            .accessibilityHint(model.unconfirmed(.lighting) ? "Retry reading the lights" : "Show or hide rear lighting controls")
+            .accessibilityHint(failed ? "Read the lights again" : "Show or hide rear lighting controls")
             .keyboardShortcut("l", modifiers: .command)
             if let light = model.lighting, expanded {
                 LightingControls(model: model, light: light, compact: true)
-            } else if model.unconfirmed(.lighting) {
-                Text("Lights unavailable. Check the monitor and retry.")
-                    .font(.callout).foregroundStyle(.secondary)
+            }
+            if let message = LightingView.message(model.notice(.lighting)) {
+                Text(message).font(.callout).foregroundStyle(.secondary)
             }
         }
         .onChange(of: model.canStart(.lighting), initial: true) { _, ready in
@@ -101,8 +102,12 @@ struct QuickLighting: View {
         }
     }
 
+    private var failed: Bool {
+        model.lighting == nil && model.notice(.lighting) != nil
+    }
+
     private var summary: String {
-        guard let light = model.lighting else { return model.unconfirmed(.lighting) ? "Unavailable" : "Checking" }
+        guard let light = model.lighting else { return failed ? "Unavailable" : "Checking" }
         let color = light.color.map { ", stored color \($0.name)" } ?? ""
         return light.mode.label + color + (expanded ? ", expanded" : ", collapsed")
     }
@@ -234,7 +239,11 @@ struct LightingView: View {
                         HStack {
                             Text("Rear lighting")
                             Spacer()
-                            if model.isRunning(.lighting) { ProgressView().controlSize(.small); Text("Checking…") }
+                            if model.isRunning(.lighting) {
+                                ProgressView().controlSize(.small); Text("Checking…")
+                            } else if model.notice(.lighting) == .notChanged {
+                                Text("Not changed")
+                            }
                         }
                     } footer: {
                         if light.color != nil && light.mode != .staticMode {
@@ -242,7 +251,10 @@ struct LightingView: View {
                         }
                     }
                 }.formStyle(.grouped)
-            } else if model.unconfirmed(.lighting) {
+            } else if model.notice(.lighting) == .couldNotConfirm {
+                ContentUnavailableView("Couldn’t confirm", systemImage: "lightbulb.slash",
+                    description: Text("The monitor didn’t confirm the Ambiglow change. Refresh to see its lights."))
+            } else if model.notice(.lighting) != nil {
                 ContentUnavailableView("Lights unavailable", systemImage: "lightbulb.slash",
                     description: Text("Check Ambiglow on the monitor and refresh."))
             } else {
@@ -252,6 +264,15 @@ struct LightingView: View {
         }
         .onChange(of: model.canStart(.lighting), initial: true) { _, ready in
             if ready { model.loadLighting() }
+        }
+    }
+
+    static func message(_ notice: ChangeNotice?) -> String? {
+        switch notice {
+        case .notChanged: "Not changed."
+        case .couldNotConfirm: "Couldn’t confirm. Refresh to see the lights."
+        case .unreadable: "Lights unavailable. Check the monitor and retry."
+        case nil: nil
         }
     }
 

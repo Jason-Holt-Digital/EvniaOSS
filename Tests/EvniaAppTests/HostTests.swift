@@ -6,7 +6,7 @@ import Testing
 private actor Monitor: PanelDevice {
     nonisolated let supportsLightingEdits = true
     var edits: [Edit] = []
-    let fail: MonitorError?
+    let fail: (any Error)?
     var brightness = 100
     var profile = 31
     var profiles: [Int] = []
@@ -63,12 +63,14 @@ private actor Monitor: PanelDevice {
     func apply(_ change: DetailChange, baseline: Readouts, on snapshot: PanelSnapshot) async throws -> Reading {
         applied.append(change.item)
         try await Task.sleep(for: .milliseconds(50))
+        if let fail { throw fail }
         guard let reading = baseline.values[change.item] else { throw MonitorError.invalidReply }
         return reading
     }
     #endif
 
     init(fail: MonitorError? = nil) { self.fail = fail }
+    init(failure: ChangeFailure) { fail = failure }
 
     func poll() -> PanelSnapshot {
         var result = PanelSnapshot(simulatedID: 27, levels: [.brightness: brightness, .contrast: 50, .volume: 0], input: 0x2215)
@@ -157,14 +159,14 @@ struct HostTests {
         try await settle(model)
         model.selectProfile(8, from: 31, revision: model.revision)
         try await settle(model)
-        #expect(model.unconfirmed(.profile) && !model.canSelectProfile && model.readyID == nil)
+        #expect(model.notice(.profile) == .couldNotConfirm && !model.canSelectProfile && model.readyID == nil)
         #expect(model.value(.brightness) == nil && model.value(.contrast) == nil)
         #expect(model.unavailableLabel(.brightness) == "Refresh SmartImage" && model.unavailableLabel(.volume) == "Unavailable")
         #expect(model.value(.volume) == 0 && model.inputName == "USB-C 1")
         #expect(await device.profiles == [8])
         model.refresh()
         try await settle(model)
-        #expect(model.canSelectProfile && !model.unconfirmed(.profile))
+        #expect(model.canSelectProfile && model.notice(.profile) == nil)
     }
 
     @Test func profileRefusesHDRStaleAndDisconnectedTransitions() async throws {
@@ -236,13 +238,13 @@ struct HostTests {
         let original = try #require(model.lighting)
         model.changeLighting(.brightness(.bright), from: original)
         try await settle(model)
-        #expect(model.lighting == nil && model.unconfirmed(.lighting))
+        #expect(model.lighting == nil && model.notice(.lighting) == .couldNotConfirm)
         #expect(model.readyID == 27 && model.value(.contrast) == 50)
         model.loadLighting()
         #expect(!model.isRunning(.lighting))
         model.loadLighting(force: true)
         try await settle(model)
-        #expect(model.lighting == original && !model.unconfirmed(.lighting))
+        #expect(model.lighting == original && model.notice(.lighting) == nil)
         #expect(await device.changes == 1)
     }
 
@@ -254,7 +256,7 @@ struct HostTests {
         let baseline = try await model.details(.audio)
         let stale = model.revision
         model.refresh()
-        await #expect(throws: MonitorError.busy) { try await model.change(.mute(true), baseline: baseline, revision: stale) }
+        await #expect(throws: OperationFailure.refused) { try await model.change(.mute(true), baseline: baseline, revision: stale) }
         try await settle(model)
         let revision = model.revision
         let saving = Task { try await model.change(.mute(true), baseline: baseline, revision: revision) }
@@ -269,6 +271,57 @@ struct HostTests {
         _ = try await saving.value
         #expect(model.revision == revision)
         #expect(await device.applied == [.mute])
+    }
+    @Test func refusedChangesKeepTheLastReadingAndSayNotChanged() async throws {
+        let device = Monitor(failure: ChangeFailure.refused(.staleBaseline))
+        let model = PanelModel(device: device)
+        model.refresh()
+        try await settle(model)
+        model.set(.contrast, to: 20)
+        try await settle(model)
+        #expect(model.value(.contrast) == 50 && model.notice(.level(.contrast)) == .notChanged)
+        #expect(model.unavailableLabel(.contrast) == "Unavailable")
+        model.selectProfile(8, from: 31, revision: model.revision)
+        try await settle(model)
+        #expect(model.snapshot?.profile == 31 && model.notice(.profile) == .notChanged && model.canSelectProfile)
+        await #expect(throws: ChangeFailure.refused(.staleBaseline)) { try await model.setBrightnessAndConfirm(60) }
+        #expect(model.value(.brightness) == 100 && model.notice(.level(.brightness)) == .notChanged)
+        #expect(model.readyID == 27)
+        model.set(.contrast, to: 30)
+        #expect(model.notice(.level(.contrast)) == nil)
+    }
+
+    @Test func unconfirmedLevelsSayCouldNotConfirm() async throws {
+        let model = PanelModel(device: Monitor(failure: ChangeFailure.unconfirmed(.updateNotConfirmed)))
+        model.refresh()
+        try await settle(model)
+        model.set(.contrast, to: 20)
+        try await settle(model)
+        #expect(model.value(.contrast) == nil && model.notice(.level(.contrast)) == .couldNotConfirm)
+        #expect(model.unavailableLabel(.contrast) == "Couldn’t confirm. Refresh.")
+    }
+
+    @Test(arguments: [MonitorOperation.lighting, .shortcut, .setting])
+    func aMonitorThatDropsOutMidChangeShowsDisconnected(_ operation: MonitorOperation) async throws {
+        let device = Monitor(failure: ChangeFailure.unconfirmed(.connectionChanged))
+        let model = PanelModel(device: device)
+        model.refresh()
+        try await settle(model)
+        switch operation {
+        case .lighting:
+            model.loadLighting()
+            try await settle(model)
+            model.changeLighting(.color(.blue), from: try #require(model.lighting))
+            try await settle(model)
+        case .shortcut:
+            await #expect(throws: ChangeFailure.unconfirmed(.connectionChanged)) { try await model.setBrightnessAndConfirm(60) }
+        default:
+            let baseline = try await model.details(.audio)
+            await #expect(throws: OperationFailure.disconnected(.connectionChanged)) {
+                try await model.change(.mute(true), baseline: baseline, revision: model.revision)
+            }
+        }
+        #expect(model.snapshot == nil && model.problem == .targetMissing && model.lighting == nil)
     }
     #endif
 
