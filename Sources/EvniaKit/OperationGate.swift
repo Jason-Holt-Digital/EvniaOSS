@@ -20,8 +20,8 @@ enum OperationFailure: Equatable {
     }
 }
 
-/// Which panel operations may run at the same time. Monitor I/O is already serialized by the device actor;
-/// the gate keeps a baseline from going stale under an operation that depends on it.
+/// Which Operations may run at the same time. The `Evnia` actor already serializes Monitor I/O;
+/// the gate keeps a Baseline from going stale under an Operation that depends on it.
 struct OperationGate {
     struct Ticket: Hashable {
         fileprivate let id: Int
