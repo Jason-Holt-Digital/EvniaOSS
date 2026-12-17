@@ -4,7 +4,7 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 
 - Domain words: [GLOSSARY.md](GLOSSARY.md). Use those terms in new names, comments, commits and PRs. Existing identifiers keep their names until a pull request renames them on purpose.
 - Decisions not to re-open: [docs/adr/](docs/adr/). [ADR 0001](docs/adr/0001-hardware-safety-rules.md) holds the hardware safety rules. [ADR 0002](docs/adr/0002-ddc-transport-port.md) puts all Monitor I/O behind one transport port. [ADR 0003](docs/adr/0003-sparkle-app-updates.md) sets how App updates are found, signed and shipped.
-- User docs: [README.md](README.md). Previews and the Diagnostic: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Releases: [docs/RELEASING.md](docs/RELEASING.md).
+- User docs: [README.md](README.md). Contributors: [CONTRIBUTING.md](CONTRIBUTING.md). Previews and the Diagnostic: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Releases: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Safety
 
@@ -44,7 +44,8 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 | Release notes, one file per version | `docs/release-notes/` |
 | The Display report: `ReportRequest` (Get and Capabilities frames only), the reads and their Markdown | `Sources/EvniaKit/DisplayReport.swift` |
 | The `evnia` Diagnostic; `build-app.sh` embeds it as `Contents/Helpers/evnia` | `Sources/Diagnostic/main.swift` |
-| The "Another Evnia model" issue form | `.github/ISSUE_TEMPLATE/another-evnia-model.yml` |
+| Issue forms: "Another Evnia model" and "Bug report" | `.github/ISSUE_TEMPLATE/` |
+| Contributor guide, pull request template, code owners | `CONTRIBUTING.md`, `.github/pull_request_template.md`, `.github/CODEOWNERS` |
 
 ## Build and test
 
