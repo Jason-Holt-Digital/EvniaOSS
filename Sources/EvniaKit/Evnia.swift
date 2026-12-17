@@ -47,6 +47,7 @@ public actor Evnia {
 
     package func verifyBrightness() throws -> BrightnessCheck {
         let monitor = try connect()
+        guard monitor.target.display.isMonitorModel else { throw MonitorError.unsupported }
         for item in try snapshot(on: monitor) {
             let reading = try item.value.get()
             if item.feature == .brightness && reading.current != DDC.Brightness.original.rawValue {

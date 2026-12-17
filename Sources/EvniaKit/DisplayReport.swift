@@ -198,6 +198,14 @@ extension DisplayReport {
 }
 
 extension DisplayReport.Entry {
+    fileprivate var support: String {
+        if display.isMonitorModel { return "confirmed model" }
+        if display.evniaModel != nil {
+            return "unconfirmed model: experimental, changes only brightness, contrast and volume, shows other settings view-only"
+        }
+        return "not supported; not a recognised Philips Evnia"
+    }
+
     fileprivate func markdown(number: Int) -> [String] {
         let id = display.manufacturer + String(format: "%04X", display.product)
         var lines = [
@@ -205,10 +213,7 @@ extension DisplayReport.Entry {
             "",
             "- EDID: manufacturer \(display.manufacturer.isEmpty ? "?" : display.manufacturer), "
                 + String(format: "product 0x%04X (%@), vendor 0x%04X", display.product, id, display.vendor),
-            "- EvniaOSS: "
-                + (display.isMonitorModel
-                    ? "supported model"
-                    : "not supported; it controls only the \(Display.monitorName) (PHL\(String(format: "%04X", Display.monitorProduct)))"),
+            "- EvniaOSS: " + support,
         ]
         switch access {
         case .skipped(let reason):

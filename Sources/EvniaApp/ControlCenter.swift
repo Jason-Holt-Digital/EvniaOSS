@@ -41,7 +41,7 @@ struct ControlCenter: View {
                     MonitorGlyph(online: model.snapshot != nil)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Evnia").font(.headline)
-                        Text(simulated ? "Simulated" : "34M2C5601QA").font(.caption).foregroundStyle(.secondary)
+                        Text(simulated ? "Simulated" : model.snapshot?.model ?? "34M2C5601QA").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }.padding(16)
@@ -66,6 +66,9 @@ struct ControlCenter: View {
                     }
                 }
                 .padding(.horizontal, 22).padding(.top, 14)
+                if model.isUnconfirmedModel, let name = model.snapshot?.model {
+                    UnconfirmedModelBanner(model: name).padding(.horizontal, 22).padding(.top, 12)
+                }
                 if page == .firmware && model.snapshot == nil {
                     Firmware(model: model, data: nil, simulated: simulated)
                 } else if model.snapshot == nil {
@@ -125,7 +128,7 @@ private struct Firmware: View {
         Form {
             if let snapshot = model.snapshot {
                 Section("This display") {
-                    LabeledContent("Model", value: "Philips Evnia 34M2C5601QA")
+                    LabeledContent("Model", value: "Philips Evnia \(snapshot.model)")
                     LabeledContent("Serial number") {
                         // Simulated snapshots carry a display ID that no real display has.
                         let serial = simulated ? 0 : CGDisplaySerialNumber(snapshot.displayID)
@@ -148,12 +151,14 @@ private struct Firmware: View {
                     if let light = model.lighting { LabeledContent("Ambiglow", value: light.mode.label) }
                 }
             }
-            Section {
-                LabeledContent("USB hub", value: "V0137")
-            } header: {
-                Text("Last seen in Precision Center · 16 December 2026")
-            } footer: {
-                Text("The USB hub version can only be read on Windows.")
+            if !model.isUnconfirmedModel {
+                Section {
+                    LabeledContent("USB hub", value: "V0137")
+                } header: {
+                    Text("Last seen in Precision Center · 16 December 2026")
+                } footer: {
+                    Text("The USB hub version can only be read on Windows.")
+                }
             }
             Section("How to check for updates") {
                 Text("This Mac doesn’t check or install firmware updates.")
@@ -281,7 +286,9 @@ private struct DetailContent: View {
         } header: {
             Text("Color")
         } footer: {
-            Text("EasyRead and LowBlue lock color settings. Smart Contrast needs MultiView, Smart Sniper and Smart MBR off.")
+            if !data.viewOnly {
+                Text("EasyRead and LowBlue lock color settings. Smart Contrast needs MultiView, Smart Sniper and Smart MBR off.")
+            }
         }
     }
 
@@ -331,7 +338,7 @@ private struct DetailContent: View {
         Section {
             field(.audioSource, data, stored: data[.multiView] == 0)
         } footer: {
-            Text("Separate audio source selection requires MultiView.")
+            if !data.viewOnly { Text("Separate audio source selection requires MultiView.") }
         }
     }
 
@@ -351,7 +358,7 @@ private struct DetailContent: View {
         } header: {
             Text("Motion")
         } footer: {
-            Text("Smart MBR uses strobing and can lock brightness. MultiView disables gaming adjustments.")
+            if !data.viewOnly { Text("Smart MBR uses strobing and can lock brightness. MultiView disables gaming adjustments.") }
         }
         Section {
             if let raw = editable(.crosshair, data) {
@@ -385,7 +392,7 @@ private struct DetailContent: View {
                     rows([.size, .frameBrightness, .frameContrast, .horizontal, .vertical], data)
                 }
             } footer: {
-                Text("SmartFrame requires SDR with MultiView and Smart Sniper off. Standard and EasyRead disable it.")
+                if !data.viewOnly { Text("SmartFrame requires SDR with MultiView and Smart Sniper off. Standard and EasyRead disable it.") }
             }
         case .sources:
             Section("Video") { rows([.input, .automatic], data) }
@@ -473,6 +480,32 @@ private struct DetailContent: View {
 
     private func field(_ item: Item, _ data: Readouts, stored: Bool = false) -> some View {
         LabeledContent(item.title, value: data.label(item) + (stored && data[item] != nil ? " (stored)" : ""))
-            .help(item.extended ? "Read only. Inferred from repeated monitor replies." : "Read only on this Mac.")
+            .help(
+                data.viewOnly
+                    ? "View only on this model."
+                    : item.extended ? "Read only. Inferred from repeated monitor replies." : "Read only on this Mac.")
+    }
+}
+
+/// The warning every All controls page shows on an Unconfirmed model.
+private struct UnconfirmedModelBanner: View {
+    let model: String
+
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("View only on the \(model)").fontWeight(.semibold)
+                Text(
+                    "Experimental support, not tested on this model. Only brightness, contrast and volume change, and the monitor’s locks are unknown. Provided as is, without warranty. Use at your own risk."
+                )
+                .font(.callout).foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
     }
 }

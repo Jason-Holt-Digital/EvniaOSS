@@ -27,7 +27,7 @@ do {
     switch Array(CommandLine.arguments.dropFirst()) {
     case []:
         let snapshot = try await Evnia.shared.snapshot()
-        print("Matched one Philips Evnia 34M2C5601QA (PHLC461)")
+        print("Matched one Philips Evnia")
         var unavailable = false
         for item in snapshot {
             switch item.value {
@@ -42,15 +42,23 @@ do {
         // Read-only: the same checked reads the menu app uses, with no Set commands.
         let device = Evnia.shared
         let panel = try await device.poll()
+        print(
+            "Model: \(panel.model), \(panel.support == .confirmed ? "confirmed" : "unconfirmed, view-only except brightness, contrast and volume")"
+        )
         let hex = { (value: Int?, width: Int) in value.map { String(format: "%0\(width)X", $0) } ?? "none" }
         let levels = Level.allCases.map { "\($0) \(panel.levels[$0].map(String.init) ?? "none")" }
         print(
             "Panel: \(levels.joined(separator: ", ")), SmartImage \(hex(panel.profile, 2)), input \(hex(panel.input.map(Int.init), 4)), availability \(panel.levelAvailability.isEmpty ? "all editable" : "\(panel.levelAvailability)")"
         )
-        guard let light = try await device.details(.lighting, on: panel).lighting else { throw MonitorError.invalidReply }
-        print(
-            "Ambiglow: \(light.mode), color \(light.color.map { "\($0)" } ?? "none"), brightness \(light.brightness.map { "\($0)" } ?? "none"), speed \(light.speed.map { "\($0)" } ?? "none")"
-        )
+        if let light = try? await device.details(.lighting, on: panel).lighting {
+            print(
+                "Ambiglow: \(light.mode), color \(light.color.map { "\($0)" } ?? "none"), brightness \(light.brightness.map { "\($0)" } ?? "none"), speed \(light.speed.map { "\($0)" } ?? "none")"
+            )
+        } else if panel.support == .confirmed {
+            throw MonitorError.invalidReply
+        } else {
+            print("Ambiglow: not listed or not readable on this model")
+        }
         for page in [DetailPage.picture, .gaming, .menus] {
             let data = try await device.details(page, on: panel)
             print("\(page.rawValue): \(page.items.map { "\($0) \(data[$0].map(String.init) ?? "none")" }.joined(separator: ", "))")

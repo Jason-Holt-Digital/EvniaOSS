@@ -1,14 +1,14 @@
 name: Another Evnia model
-description: Ask for support for a Philips Evnia monitor other than the 34M2C5601QA, with a read-only display report.
+description: Ask for full support for a Philips Evnia monitor other than the 34M2C5601QA, with a read-only display report.
 title: "Support for the Philips Evnia <model>"
 labels: ["new model"]
 body:
   - type: markdown
     attributes:
       value: |
-        EvniaOSS only controls the Philips Evnia 34M2C5601QA today. Other Evnia models use different features and value ranges, so support needs a report from a real monitor.
+        EvniaOSS is confirmed only on the Philips Evnia 34M2C5601QA. Other Evnia models get experimental support: brightness, contrast and volume only, everything else view-only. They use different features and value ranges, so full support needs a report from a real monitor.
 
-        **Make the report.** Install EvniaOSS, then quit it from its menu before running the report. It's fine if the app shows no display: that is expected for a model it doesn't support yet. Also quit MonitorControl, BetterDisplay, Lunar and any other display tool. Then run this in Terminal with the monitor connected and turned on:
+        **Make the report.** Install EvniaOSS, then quit it from its menu before running the report. Also quit MonitorControl, BetterDisplay, Lunar and any other display tool. Then run this in Terminal with the monitor connected and turned on:
 
         ```sh
         /Applications/EvniaOSS.app/Contents/Helpers/evnia --report | pbcopy

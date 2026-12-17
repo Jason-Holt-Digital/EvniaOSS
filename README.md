@@ -67,11 +67,22 @@ The app is signed with a Developer ID and notarized by Apple. The first time you
 
 - A Mac with Apple silicon (M1 or newer)
 - macOS 26 or newer
-- A Philips Evnia 34M2C5601QA with DDC/CI turned on in the monitor's menu
+- A Philips Evnia 34M2C5601QA with DDC/CI turned on in the monitor's menu. Other Evnia models get [experimental, limited support](#other-evnia-models-experimental).
 
-## Another Evnia model
+## Other Evnia models (experimental)
 
-Other Evnia models are not supported yet: the app doesn't find them. To ask for one, open an [Another Evnia model](https://github.com/Jason-Holt-Digital/EvniaOSS/issues/new?template=another-evnia-model.yml) issue with a display report. Releases after 0.4.0 include a read-only report tool. Quit EvniaOSS and any other display tool, then run:
+EvniaOSS is confirmed on one model, the Philips Evnia 34M2C5601QA. It also finds other Philips Evnia monitors, such as the 42M2N8900, 49M2C8900L or 34M2C8600, and gives them limited support:
+
+- The panel shows the model's name with an **Experimental** badge.
+- Only the settings the monitor lists in its own capabilities string are shown.
+- Only brightness, contrast and volume can be changed, and each change is read back.
+- Everything else, including SmartImage, Ambiglow and the All controls pages, is view-only.
+- The monitor's locks are unknown. If the monitor blocks a change, the app says "Couldn't confirm".
+- The settings listed under [Safety](#safety) and OLED care such as Pixel Refresh and Panel Refresh are never sent.
+
+> **Support for other models is experimental and untested on real hardware.** It has only been tested against simulated monitors. It is provided as is, without warranty of any kind, under the [MIT license](LICENSE). Use it at your own risk.
+
+Full support for a model needs a report from a real monitor. To ask for one, open an [Another Evnia model](https://github.com/Jason-Holt-Digital/EvniaOSS/issues/new?template=another-evnia-model.yml) issue with a display report. Releases after 0.4.0 include a read-only report tool. Quit EvniaOSS and any other display tool, then run:
 
 ```sh
 /Applications/EvniaOSS.app/Contents/Helpers/evnia --report | pbcopy
@@ -81,7 +92,7 @@ The report only reads. It sends DDC/CI Get and Capabilities requests to Philips 
 
 ## Safety
 
-- EvniaOSS never updates firmware, never sends a factory or settings reset, and never powers the monitor off.
+- EvniaOSS never updates firmware, never sends a factory or settings reset, never powers the monitor off, and never starts OLED care such as Pixel Refresh or Panel Refresh.
 - It does not change input, USB-C mode, KVM, MultiView or scaling, because a wrong value there can drop the picture or your keyboard. Use the monitor's own menu for those.
 - After every change EvniaOSS reads the setting back. If the monitor doesn't confirm, the app says so and hides the uncertain value until you refresh (⌘R). It does not retry or try to undo the change.
 - Don't run another display control tool (such as MonitorControl or BetterDisplay) on the same monitor at the same time.

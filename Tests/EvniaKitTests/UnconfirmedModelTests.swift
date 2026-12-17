@@ -30,7 +30,7 @@ private let allChanges: [DetailChange] = [
         #expect(display(name).evniaModel == model, "\(name)")
     }
     // Philips Brilliance, Momentum and office displays, and other brands, are not Evnia.
-    for name in ["PHL 272E1G", "PHL 346B1C", "PHL 558M1RY", "PHL 27B1U7903", "PHL 34M2C5601QA ", "", "PHL"] {
+    for name in ["PHL 272E1G", "PHL 346B1C", "PHL 558M1RY", "PHL 27B1U7903", "PHL 27M1N5500", "PHL 34M2C5601QA ", "", "PHL"] {
         #expect(display(name).evniaModel == nil, "\(name)")
     }
     #expect(display("34M2C5601QA", manufacturer: "DEL").evniaModel == nil)

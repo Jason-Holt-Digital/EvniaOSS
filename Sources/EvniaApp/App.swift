@@ -50,7 +50,7 @@ final class MenuApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             model = PanelModel(
                 device: PreviewDevice(
                     offline: args.contains("--offline"), live: !fixture,
-                    noLighting: args.contains("--no-lighting")))
+                    noLighting: args.contains("--no-lighting"), unconfirmed: args.contains("--unconfirmed")))
         }
         let settings = KeySettings(
             model: model, defaults: preview ? nil : .standard,
@@ -246,11 +246,11 @@ private actor PreviewDevice: PanelDevice {
     nonisolated var supportsLightingEdits: Bool { !live && !offline && !noLighting }
     private let simulated: Evnia
 
-    init(offline: Bool, live: Bool, noLighting: Bool) {
+    init(offline: Bool, live: Bool, noLighting: Bool, unconfirmed: Bool) {
         self.offline = offline
         self.live = live
         self.noLighting = noLighting
-        let monitor = SimulatedMonitor()
+        let monitor = unconfirmed ? SimulatedMonitor(model: .qdOLED34) : SimulatedMonitor()
         for (feature, value) in [(Feature.brightness, 67), (.contrast, 52), (.volume, 28)] {
             monitor[code: UInt32(feature.rawValue)]?.current = UInt16(value)
         }

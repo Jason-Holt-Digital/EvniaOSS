@@ -21,19 +21,22 @@ struct Display: Equatable {
 
     /// The Evnia model name in the EDID without its `PHL ` prefix, such as `42M2N8900`, or nil when the
     /// display isn't an Evnia. EDID names stop at 13 characters, so `PHL 49M2C8900L` arrives as `PHL 49M2C8900`.
+    /// Generation M1 names such as `27M1N5500` are left out: Philips also used them for Momentum displays.
     var evniaModel: String? {
         guard manufacturer == "PHL", vendor == Self.monitorVendor else { return nil }
         let model = name.hasPrefix("PHL ") ? String(name.dropFirst(4)) : name
-        return model.wholeMatch(of: /[0-9]{2}M[0-9][A-Z][0-9]{4}[A-Z0-9]*/) == nil ? nil : model
+        return model.wholeMatch(of: /[0-9]{2}M[2-9][A-Z][0-9]{4}[A-Z0-9]*/) == nil ? nil : model
     }
 
+    /// The Monitor: the one Confirmed model when a PHLC461 is connected, as before; otherwise the one Evnia.
     static func unique(_ displays: [Display]) throws -> Display {
-        let matches = displays.filter {
+        let confirmed = displays.filter {
             $0.vendor == monitorVendor && $0.product == monitorProduct
         }
+        let matches = confirmed.isEmpty ? displays.filter { $0.evniaModel != nil } : confirmed
         guard let display = matches.first else { throw MonitorError.targetMissing }
         guard matches.count == 1 else { throw MonitorError.ambiguousTarget }
-        guard display.isMonitorModel, !display.edid.isEmpty, display.port != nil
+        guard confirmed.isEmpty || display.isMonitorModel, !display.edid.isEmpty, display.port != nil
         else { throw MonitorError.targetMissing }
         return display
     }
