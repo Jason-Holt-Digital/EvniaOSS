@@ -17,7 +17,7 @@ public enum MonitorError: Error, Equatable {
 
 enum DDC {
     // IOAVService supplies the address and host bytes outside the buffer, so they only seed the checksum.
-    static func packet(_ payload: [UInt8]) -> [UInt8] {
+    private static func packet(_ payload: [UInt8]) -> [UInt8] {
         let bytes = [0x80 | UInt8(payload.count)] + payload
         return bytes + [bytes.reduce(0x6E ^ 0x51, ^)]
     }
@@ -39,8 +39,12 @@ enum DDC {
     }
 
     static func adjustment(_ item: Item, to value: UInt8) -> [UInt8] {
+        adjustment(code: item.code, extended: item.extended, to: value)
+    }
+
+    static func adjustment(code: UInt8, extended: Bool, to value: UInt8) -> [UInt8] {
         // The high byte of 8D controls screen blanking and must remain zero.
-        packet(item.extended ? [0x03, 0xE2, 0xA0, item.code, 0, value] : [0x03, item.code, 0, value])
+        packet(extended ? [0x03, 0xE2, 0xA0, code, 0, value] : [0x03, code, 0, value])
     }
 
     static func adjustment(_ level: Level, to value: Int) throws -> [UInt8] {

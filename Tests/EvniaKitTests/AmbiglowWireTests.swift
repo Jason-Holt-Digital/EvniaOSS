@@ -5,12 +5,12 @@ private func hex(_ bytes: [UInt8]) -> String {
     bytes.map { String(format: "%02X", $0) }.joined(separator: " ")
 }
 
-private func reply(_ value: UInt8, max: UInt8) -> [UInt8] {
+func reply(_ value: UInt8, max: UInt8) -> [UInt8] {
     let bytes: [UInt8] = [0x6E, 0x88, 2, 0, 0xE2, 0, 0, max, 0, value]
     return bytes + [bytes.reduce(0x50, ^)]
 }
 
-private func marker(_ probe: LightingChange.Probe, mode: AmbiglowMode) -> [UInt8] {
+func marker(_ probe: LightingChange.Probe, mode: AmbiglowMode) -> [UInt8] {
     let bytes: [UInt8] = switch probe {
     case .brightness: [0x6E, 0x88, 2, 0, 0x10, 0, 0, 100, 0, 100]
     case .volume: [0x6E, 0x88, 2, 0, 0x62, 0, 0, 100, 0, 50]

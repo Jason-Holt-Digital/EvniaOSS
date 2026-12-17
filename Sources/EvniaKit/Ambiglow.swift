@@ -23,7 +23,7 @@ public enum AmbiglowItem: UInt8, Sendable {
     }
 
     func setFrame(_ value: UInt8) -> [UInt8] {
-        DDC.packet([0x03, 0xE2, 0xA0, rawValue, 0, value])
+        DDC.adjustment(code: rawValue, extended: true, to: value)
     }
 
     public func isAvailable(in mode: AmbiglowMode) -> Bool {
