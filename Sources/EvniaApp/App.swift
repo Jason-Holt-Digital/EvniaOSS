@@ -53,7 +53,7 @@ final class MenuApp: NSObject, NSApplicationDelegate {
         }
         let settings = KeySettings(model: model, defaults: preview ? nil : .standard,
                                    system: preview ? .preview : .live)
-        updates = preview ? nil : AppUpdates()
+        updates = args.contains("--updates") ? AppUpdates() : nil
         #else
         let fixture = false
         let settings = KeySettings(model: model, defaults: .standard, system: .live)
