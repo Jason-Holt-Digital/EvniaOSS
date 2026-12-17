@@ -41,6 +41,7 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 | Shortcuts actions | `Sources/EvniaApp/BrightnessIntents.swift` |
 | App updates: the Sparkle updater and bringing its windows to the front | `Sources/EvniaApp/AppUpdates.swift` |
 | Embedding Sparkle.framework; signing it, notarizing and the appcast | `build-app.sh`; `scripts/release.sh` |
+| Release notes, one file per version | `docs/release-notes/` |
 | The Display report: `ReportRequest` (Get and Capabilities frames only), the reads and their Markdown | `Sources/EvniaKit/DisplayReport.swift` |
 | The `evnia` Diagnostic; `build-app.sh` embeds it as `Contents/Helpers/evnia` | `Sources/Diagnostic/main.swift` |
 | The "Another Evnia model" issue form | `.github/ISSUE_TEMPLATE/another-evnia-model.yml` |
