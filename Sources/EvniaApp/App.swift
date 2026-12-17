@@ -159,7 +159,11 @@ final class MenuApp: NSObject, NSApplicationDelegate {
             keys?.refresh()
             model.refresh()
             #endif
+            NSApp.activate()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            // A status item's popover doesn't become key on its own, so its controls would draw in the
+            // inactive (greyed) style until hovered.
+            popover.contentViewController?.view.window?.makeKey()
         }
     }
 
