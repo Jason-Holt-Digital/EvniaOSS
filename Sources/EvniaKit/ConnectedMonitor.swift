@@ -73,6 +73,15 @@ final class ConnectedMonitor {
     func set(_ level: Level, to value: Int) throws {
         try send(DDC.adjustment(level, to: value), settle: .milliseconds(80))
     }
+
+    /// Reads the Capabilities string with Capabilities requests only, as the Display report does.
+    func capabilities() throws -> Capabilities {
+        try validate()
+        let string = try DisplayReport.capabilities(on: ReportLink(link: link)).get()
+        guard let capabilities = Capabilities(parsing: string) else { throw MonitorError.invalidReply }
+        try validate()
+        return capabilities
+    }
 }
 
 /// VCP codes the app never sends a Set for, on any model: settings that can cut the picture or the

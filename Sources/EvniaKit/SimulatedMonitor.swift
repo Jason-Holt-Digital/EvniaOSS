@@ -42,6 +42,7 @@ package final class SimulatedMonitor: DDCTransport {
         var ignoresSets = false
         var onStep: (@Sendable (Step) -> Void)?
         var surveyed: [SurveyedDisplay]?
+        var capabilities = SimulatedMonitor.capabilityString
     }
 
     /// An illustrative capabilities string in the MCCS format, not one read from the PHLC461.
@@ -79,6 +80,12 @@ package final class SimulatedMonitor: DDCTransport {
     var latency: Duration {
         get { state.withLock { $0.latency } }
         set { state.withLock { $0.latency = newValue } }
+    }
+
+    /// The string Capabilities requests return.
+    var capabilities: String {
+        get { state.withLock { $0.capabilities } }
+        set { state.withLock { $0.capabilities = newValue } }
     }
 
     /// Set frames are acknowledged and change nothing.
@@ -215,7 +222,7 @@ package final class SimulatedMonitor: DDCTransport {
         let payload = Array(frame.dropFirst().dropLast())
         if payload.count == 3, payload[0] == 0xF3 {
             let offset = Int(payload[1]) << 8 | Int(payload[2])
-            let bytes = capabilityReply(offset: offset, from: Array(capabilityString.utf8))
+            let bytes = capabilityReply(offset: offset, from: Array(state.capabilities.utf8))
             state.replies.append(Pending(bytes: bytes, ready: state.clock + state.latency))
             return
         }

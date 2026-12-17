@@ -24,8 +24,8 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 | Refused and unconfirmed Changes: `ChangeFailure`, `Refusal`, and the rule that sorts a step's error by whether a Set write was attempted | `Sources/EvniaKit/ChangeFailure.swift` |
 | `SimulatedMonitor` (DEBUG only): the transport adapter for tests and previews, with stored Settings, wire transcript and faults | `Sources/EvniaKit/SimulatedMonitor.swift` |
 | Levels, `Edit`, `PanelSnapshot`, the `PanelDevice` protocol | `Sources/EvniaKit/Controls.swift` |
-| Parsing the Capabilities string | `Sources/EvniaKit/Capabilities.swift` |
-| Capabilities strings of other Evnia models for tests (DEBUG only) | `Sources/EvniaKit/SimulatedModels.swift` |
+| Parsing the Capabilities string; `ModelSupport`, what the app reads on the Confirmed and an Unconfirmed model | `Sources/EvniaKit/Capabilities.swift` |
+| `SimulatedModel` (DEBUG only): Simulated monitors that stand for Unconfirmed models, with their Capabilities strings | `Sources/EvniaKit/SimulatedModels.swift` |
 | Setting catalogue (VCP codes, accepted replies), Locks, SmartImage preset Changes, Setting Changes and their Guard reads | `Sources/EvniaKit/MonitorDetails.swift` |
 | Ambiglow values and reply checks; the `Ambiglow` module that reads a snapshot and applies one Change (read order, Marker reads, Pre-read, Effect confirmation, Settle waits after a Set, Readback, logging) | `Sources/EvniaKit/Ambiglow.swift` |
 | Ambiglow Change values: which Changes an Effect allows, the Set frame, what the Readback must match | `Sources/EvniaKit/LightingChange.swift` |

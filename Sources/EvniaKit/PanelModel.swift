@@ -9,7 +9,8 @@ package final class PanelModel {
     package private(set) var revision = 0
     package private(set) var audioRevision = 0
     package private(set) var lighting: AmbiglowSnapshot?
-    package var supportsLightingEdits: Bool { device.supportsLightingEdits }
+    /// False before the first Refresh and on an Unconfirmed model, whose Ambiglow is view-only.
+    package var supportsLightingEdits: Bool { device.supportsLightingEdits && snapshot?.support == .confirmed }
     private var gate = OperationGate()
     private var notices: [ChangeSubject: ChangeNotice] = [:]
     @ObservationIgnored private var profileWorker: Task<Void, Never>?
@@ -183,7 +184,7 @@ package final class PanelModel {
     }
 
     package var canSelectProfile: Bool {
-        guard let profile = snapshot?.profile, Item.sdrProfiles[profile] != nil else { return false }
+        guard snapshot?.support == .confirmed, let profile = snapshot?.profile, Item.sdrProfiles[profile] != nil else { return false }
         return canStart(.profile) && notice(.profile) != .couldNotConfirm
     }
 
@@ -346,7 +347,7 @@ package final class PanelModel {
             guard self.revision == revision else { throw MonitorError.connectionChanged }
             var readings = baseline.values
             readings[change.item] = updated
-            return Readouts(values: readings, lighting: baseline.lighting)
+            return Readouts(values: readings, lighting: baseline.lighting, viewOnly: baseline.viewOnly)
         } catch {
             let failure = OperationFailure(error)
             if case .disconnected(let reason) = failure, gate.isCurrent(ticket) { disconnected(reason) }

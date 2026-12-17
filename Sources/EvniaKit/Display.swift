@@ -19,6 +19,14 @@ struct Display: Equatable {
             && name == Self.monitorName && manufacturer == "PHL"
     }
 
+    /// The Evnia model name in the EDID without its `PHL ` prefix, such as `42M2N8900`, or nil when the
+    /// display isn't an Evnia. EDID names stop at 13 characters, so `PHL 49M2C8900L` arrives as `PHL 49M2C8900`.
+    var evniaModel: String? {
+        guard manufacturer == "PHL", vendor == Self.monitorVendor else { return nil }
+        let model = name.hasPrefix("PHL ") ? String(name.dropFirst(4)) : name
+        return model.wholeMatch(of: /[0-9]{2}M[0-9][A-Z][0-9]{4}[A-Z0-9]*/) == nil ? nil : model
+    }
+
     static func unique(_ displays: [Display]) throws -> Display {
         let matches = displays.filter {
             $0.vendor == monitorVendor && $0.product == monitorProduct

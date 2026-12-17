@@ -38,7 +38,7 @@ enum ReportRequest: Equatable {
 }
 
 /// A link that can only send `ReportRequest`s.
-private struct ReportLink {
+struct ReportLink {
     let link: any DDCLink
 
     func reply(to request: ReportRequest) throws(MonitorError) -> [UInt8] {
@@ -155,7 +155,7 @@ package struct DisplayReport: Sendable {
         return PhilipsRead(code: code, name: name, passes: passes)
     }
 
-    private static func capabilities(on link: ReportLink) -> Result<String, MonitorError> {
+    static func capabilities(on link: ReportLink) -> Result<String, MonitorError> {
         var data: [UInt8] = []
         while data.count < 4096 {
             let offset = UInt16(data.count)
