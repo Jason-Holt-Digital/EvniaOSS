@@ -1,0 +1,152 @@
+# EvniaOSS
+
+EvniaOSS controls one Philips Evnia monitor from a Mac over DDC/CI: picture levels, SmartImage presets, monitor settings and Ambiglow rear lighting. This glossary names the things a user, the monitor and the code all talk about.
+
+## The monitor and its connection
+
+**Monitor**:
+The one Philips Evnia 34M2C5601QA (PHLC461) the app controls.
+_Avoid_: display, screen, panel, device
+
+**Target**:
+The **Monitor** as found on one specific connection of this Mac. Any operation that started on one **Target** stops if the **Target** it finds is different.
+_Avoid_: connection, service, display ID
+
+**DDC/CI**:
+The protocol the Mac uses to read and write **Monitor** settings over the video cable.
+_Avoid_: I2C (the wire underneath), MCCS (the standard that numbers the settings)
+
+**VCP code**:
+The number that identifies one **Setting** in a **DDC/CI** message.
+_Avoid_: feature, opcode, register
+
+**Philips extension**:
+A **Setting** outside the standard VCP codes, reached through Philips' E2 A0 prefix. Its replies do not say which **Setting** they answer.
+_Avoid_: extended code, TPV item
+
+## Settings and readings
+
+**Setting**:
+One value the **Monitor** stores and reports, such as contrast, sRGB or menu timeout.
+_Avoid_: item, detail, control, feature
+
+**Level**:
+One of the three **Settings** shown as sliders: brightness, contrast and volume.
+_Avoid_: slider value, percent
+
+**SmartImage preset**:
+The **Monitor**'s picture mode, such as Standard, EasyRead or Smart Uniformity. SDR presets can be selected from the app. HDR presets can only be read.
+_Avoid_: profile, picture mode, mode
+
+**Lock**:
+A **Setting** that the current **SmartImage preset** or another **Setting** makes read-only, with a reason the user can see. For example, Smart MBR locks brightness and EasyRead locks contrast.
+_Avoid_: restriction, disabled
+
+**Reading**:
+One reply from the **Monitor** for one **Setting**: its current value and its maximum.
+_Avoid_: measurement, readout, value
+
+**Lagged reply**:
+A **Reading** that belongs to an earlier request but arrives as the answer to a later one.
+_Avoid_: stale reply, echo
+
+**Settle wait**:
+The pause after sending a request before the **Monitor**'s reply or new state can be trusted.
+_Avoid_: delay, sleep
+
+**Marker read**:
+A **Reading** of a **Setting** whose reply names itself (brightness or volume), placed between **Philips extension** reads so a **Lagged reply** shows up as a wrong name.
+_Avoid_: anchor, probe, separator
+
+## Changing the monitor
+
+**Change**:
+One user-chosen new value for one **Setting**, **Level**, **SmartImage preset** or **Ambiglow** parameter.
+_Avoid_: edit, write, update, adjustment
+
+**Baseline**:
+The **Readings** the user was looking at when they chose a **Change**. A **Change** is refused if a fresh read no longer matches it.
+_Avoid_: snapshot (alone), previous value
+
+**Pre-read**:
+A fresh **Reading** of the **Setting** being changed, taken just before sending. It must match the **Baseline**.
+_Avoid_: fresh read, check read
+
+**Guard read**:
+A fresh **Reading** of another **Setting** that decides whether a **Change** is allowed, such as the **SmartImage preset** before a colour **Change**.
+_Avoid_: precondition, check
+
+**Readback**:
+The **Reading** taken after a **Change** is sent, to see what the **Monitor** now reports.
+_Avoid_: verify, confirmation read
+
+**Confirmed change**:
+A **Change** whose **Readback** matches the requested value.
+_Avoid_: successful write
+
+**Refused change**:
+A **Change** the app stopped before anything was sent, because it was not allowed, a **Pre-read** or **Guard read** did not match, or a **Marker read** failed. The **Monitor** is known to be unchanged.
+_Avoid_: not sent, rejected, blocked
+
+**Unconfirmed change**:
+A **Change** that was sent but whose **Readback** did not match, or never arrived. The app shows it as uncertain until the user refreshes, and never retries or undoes it.
+_Avoid_: failed write, error
+
+**Operation**:
+Everything the app sends and reads for one user action, from the first **Guard read** to the last **Readback**. Only one **Operation** runs at a time.
+_Avoid_: transaction, task, job
+
+**Refresh**:
+A read-only **Operation** that replaces everything shown with fresh **Readings**.
+_Avoid_: reload, poll
+
+## Ambiglow
+
+**Ambiglow**:
+The **Monitor**'s rear lighting.
+_Avoid_: rear lights, LEDs, lighting
+
+**Effect**:
+What **Ambiglow** is doing: Off, Follow Video, Color Shift, Color Wave, Color Breathing, Starry Night or Static Mode.
+_Avoid_: mode, rear mode
+
+**Rear brightness**:
+How bright **Ambiglow** is: Bright, Brighter or Brightest.
+_Avoid_: lighting brightness (it is not the screen brightness **Level**)
+
+**Stored color**:
+The **Ambiglow** colour the **Monitor** keeps for the **Effects** that use one. It may not match the light the user sees.
+_Avoid_: colour, hue
+
+**Speed**:
+How fast an animated **Effect** moves: Low, Normal or High.
+
+**Ambiglow snapshot**:
+One consistent read of the **Effect** together with the **Rear brightness**, **Stored color** and **Speed** that **Effect** uses.
+_Avoid_: lighting state
+
+## Around the app
+
+**Menu panel**:
+The window that opens from the menu bar icon.
+_Avoid_: popover, panel (alone)
+
+**All controls window**:
+The full settings window, opened with ⌘O.
+_Avoid_: control center, details window
+
+**Brightness keys**:
+The optional feature that sends the keyboard's brightness keys to the **Monitor** when the focused window is on it.
+_Avoid_: hotkeys, media keys
+
+**Simulated monitor**:
+An in-process stand-in for the **Monitor**, used by previews and tests. It never touches the real **Monitor**.
+_Avoid_: fake monitor, demo, fixture, preview device
+
+**Diagnostic**:
+The `evnia` command-line tool. It reads the **Monitor** and, only when asked explicitly, runs the one-time **Brightness verification**.
+_Avoid_: CLI, probe tool
+
+**Brightness verification**:
+The **Diagnostic**'s one-time check that dims brightness from 100 to 95 and restores it.
+_Avoid_: dip test
