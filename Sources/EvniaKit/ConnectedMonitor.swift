@@ -7,8 +7,16 @@ func hex(_ bytes: [UInt8]) -> String {
 /// How long the monitor needs around a Get request before its reply can be trusted.
 enum GetWait {
     case standard, extended
+    /// A further Readback read of a standard Setting, about 150 ms after the one before.
+    case laterReadback
 
-    var beforeRead: Duration { self == .extended ? .milliseconds(150) : .milliseconds(60) }
+    var beforeRead: Duration {
+        switch self {
+        case .standard: .milliseconds(60)
+        case .extended, .laterReadback: .milliseconds(150)
+        }
+    }
+
     var afterRead: Duration { self == .extended ? .milliseconds(50) : .zero }
 }
 
@@ -49,9 +57,12 @@ final class ConnectedMonitor {
     }
 
     func detail(_ item: Item) throws -> Reading {
+        try detail(item, wait: item.extended ? .extended : .standard)
+    }
+
+    func detail(_ item: Item, wait: GetWait) throws -> Reading {
         try validate()
-        return try DDC.decode(exchange(DDC.query(detail: item), wait: item.extended ? .extended : .standard),
-                              echo: item.extended ? 0xE2 : item.code)
+        return try DDC.decode(exchange(DDC.query(detail: item), wait: wait), echo: item.extended ? 0xE2 : item.code)
     }
 
     func brightness(_ level: DDC.Brightness) throws {

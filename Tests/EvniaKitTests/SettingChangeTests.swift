@@ -137,19 +137,60 @@ func settingChangesSendOneTypedFrameAndConfirm(_ index: Int) async throws {
     }
     #expect(ignoring.sets.count == 1)
 
-    // A reply still pending from before the Set: extension readbacks catch it as two reads that
-    // disagree, standard readbacks as the old value.
+    // A reply still pending from before the Set: extension Readbacks catch it as two reads that
+    // disagree. A standard Readback reads again, and the next reply names the Setting and shows the new value.
     let (lagging, laggingEvnia, laggingPanel, laggingBaseline) = try await prepared()
     let stale = SimulatedMonitor.reply(to: item.rawValue, echo: item.extended ? 0xE2 : item.code,
                                        setting: .init(current: previous, maximum: max))
     once(lagging, after: frame) { lagging.leaveStrayReply(stale) }
-    let lagError = ChangeFailure.unconfirmed(item.extended ? .invalidReply : .updateNotConfirmed)
-    await #expect(throws: lagError) {
-        try await laggingEvnia.apply(change, baseline: laggingBaseline, on: laggingPanel)
+    if item.extended {
+        await #expect(throws: ChangeFailure.unconfirmed(.invalidReply)) {
+            try await laggingEvnia.apply(change, baseline: laggingBaseline, on: laggingPanel)
+        }
+    } else {
+        let lagged = try await laggingEvnia.apply(change, baseline: laggingBaseline, on: laggingPanel)
+        #expect(lagged.current == UInt16(expected))
     }
     #expect(lagging.sets.count == 1)
 }
 
+/// The wire steps after the first Set frame.
+private func afterSet(_ monitor: SimulatedMonitor) -> [String] {
+    Array(monitor.transcript.drop { !$0.hasPrefix("write 84 03") }.dropFirst())
+}
+
+private let responseQuery = "write " + hex(DDC.query(detail: .response))
+
+@Test func aStandardSettingThatReportsItsNewValueLateIsConfirmedWithOneSet() async throws {
+    let (monitor, evnia, panel) = try await connected()
+    let baseline = try await evnia.details(try #require(page(for: .response(3))), on: panel)
+    monitor.ignoresSets = true
+    let setSeen = OSAllocatedUnfairLock(initialState: false)
+    monitor.onStep = { step in
+        switch step {
+        case .write(let frame, _) where frame.count > 1 && frame[1] == 0x03: setSeen.withLock { $0 = true }
+        case .read where setSeen.withLock({ $0 }): monitor[.response]?.current = 3
+        default: break
+        }
+    }
+    let result = try await evnia.apply(.response(3), baseline: baseline, on: panel)
+    #expect(result.current == 3)
+    #expect(monitor.sets.count == 1)
+    #expect(afterSet(monitor) == ["wait 100ms", "locate", responseQuery, "wait 60ms", "read",
+                                  "locate", responseQuery, "wait 150ms", "read", "locate"])
+}
+
+@Test func aStandardSettingThatNeverReportsItsNewValueIsUnconfirmedAfterThreeReads() async throws {
+    let (monitor, evnia, panel) = try await connected()
+    let baseline = try await evnia.details(try #require(page(for: .response(3))), on: panel)
+    monitor.ignoresSets = true
+    await #expect(throws: ChangeFailure.unconfirmed(.updateNotConfirmed)) {
+        try await evnia.apply(.response(3), baseline: baseline, on: panel)
+    }
+    #expect(monitor.sets.count == 1)
+    #expect(afterSet(monitor).filter { $0 == responseQuery }.count == DetailChange.standardReadbackReads)
+    #expect(afterSet(monitor).filter { $0.hasPrefix("write") }.allSatisfy { $0 == responseQuery })
+}
 @Test func settingChangesRefuseLockedPresetsUnknownValuesAndChangesElsewhere() async throws {
     let refused: [(DetailChange, [Item: UInt16], Refusal)] = [
         (.sRGB(true), [.profile: 14], .notAllowed),

@@ -300,14 +300,28 @@ package enum DetailChange: Sendable {
         try Task.checkCancellation()
         if let old = fresh.values[item], old.current == UInt16(value) { return old }
         try monitor.send(packet, settle: .milliseconds(100))
-        // Philips extension replies don't echo the item; a standard read between two
-        // matching extension reads exposes a reply that lags behind the request.
-        let checked = item.extended
-            ? try Readouts.checked([item], read: monitor.detail).values[item]
-            : try monitor.detail(item)
+        func confirms(_ reading: Reading) -> Bool { item.accepts(reading) && reading.current == UInt16(value) }
+        let checked: Reading?
+        if item.extended {
+            // Philips extension replies don't echo the item; a standard read between two
+            // matching extension reads exposes a reply that lags behind the request.
+            checked = try Readouts.checked([item], read: monitor.detail).values[item]
+        } else {
+            // Some Settings, such as SmartResponse, report the new value only after the first read.
+            // Standard replies name their Setting, so later reads can't confirm a different one. Reads only: never resend.
+            var reading = try monitor.detail(item)
+            var reads = 1
+            while !confirms(reading), reads < Self.standardReadbackReads {
+                reading = try monitor.detail(item, wait: .laterReadback)
+                reads += 1
+            }
+            checked = reading
+        }
         try monitor.validate()
-        guard let checked, item.accepts(checked), checked.current == UInt16(value)
-        else { throw MonitorError.updateNotConfirmed }
+        guard let checked, confirms(checked) else { throw MonitorError.updateNotConfirmed }
         return checked
     }
+
+    /// The most Readback reads for one standard Setting Change.
+    static let standardReadbackReads = 3
 }
