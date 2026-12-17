@@ -68,7 +68,7 @@ struct ControlCenter: View {
                 }
                 .padding(.horizontal, 22).padding(.top, 14)
                 if page == .firmware && model.snapshot == nil {
-                    Firmware(model: model, data: nil)
+                    Firmware(model: model, data: nil, simulated: simulated)
                 } else if model.snapshot == nil {
                     if model.refreshing {
                         ProgressView("Checking display…").frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -79,7 +79,7 @@ struct ControlCenter: View {
                 } else if page == .lighting {
                     LightingView(model: model)
                 } else if page == .firmware {
-                    AboutDevice(model: model).id(model.revision)
+                    AboutDevice(model: model, simulated: simulated).id(model.revision)
                 } else {
                     DetailContent(model: model, page: page)
                         .id(LoadKey(page: page, revision: model.revision,
@@ -104,10 +104,11 @@ struct ControlCenter: View {
 
 private struct AboutDevice: View {
     let model: PanelModel
+    let simulated: Bool
     @State private var data: Readouts?
 
     var body: some View {
-        Firmware(model: model, data: data)
+        Firmware(model: model, data: data, simulated: simulated)
             .task { data = try? await model.details(.firmware) }
     }
 }
@@ -115,6 +116,7 @@ private struct AboutDevice: View {
 private struct Firmware: View {
     let model: PanelModel
     let data: Readouts?
+    let simulated: Bool
     @State private var showSerial = false
 
     var body: some View {
@@ -123,7 +125,8 @@ private struct Firmware: View {
                 Section("This display") {
                     LabeledContent("Model", value: "Philips Evnia 34M2C5601QA")
                     LabeledContent("Serial number") {
-                        let serial = CGDisplaySerialNumber(snapshot.displayID)
+                        // Simulated snapshots carry a placeholder ID that matches the Mac's built-in display.
+                        let serial = simulated ? 0 : CGDisplaySerialNumber(snapshot.displayID)
                         if serial == 0 {
                             Text("Not reported")
                         } else {
@@ -134,7 +137,7 @@ private struct Firmware: View {
                         }
                     }
                     ForEach([Item.firmwareLevel, .usageHours, .mccsVersion], id: \.self, content: reading)
-                    if let mode = CGDisplayCopyDisplayMode(snapshot.displayID) {
+                    if !simulated, let mode = CGDisplayCopyDisplayMode(snapshot.displayID) {
                         LabeledContent("Resolution", value: "\(mode.pixelWidth) × \(mode.pixelHeight)")
                     }
                     reading(.verticalFrequency)
