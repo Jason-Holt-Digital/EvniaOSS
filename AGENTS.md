@@ -46,10 +46,12 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 | The `evnia` Diagnostic; `build-app.sh` embeds it as `Contents/Helpers/evnia` | `Sources/Diagnostic/main.swift` |
 | Issue forms: "Another Evnia model" and "Bug report" | `.github/ISSUE_TEMPLATE/` |
 | Contributor guide, pull request template, code owners | `CONTRIBUTING.md`, `.github/pull_request_template.md`, `.github/CODEOWNERS` |
+| Swift style and the opt-in pre-commit lint | `.swift-format`, `.githooks/pre-commit` |
 
 ## Build and test
 
 - `swift test --jobs 3` runs every default test against Simulated monitors. CI steps are in `.github/workflows/ci.yml`.
+- CI runs `swift format lint --strict` with `.swift-format`; the command that formats is in CONTRIBUTING.md. `.githooks/pre-commit` runs the same lint on staged files.
 - `sh build-app.sh debug` builds the app; `sh build-app.sh fixture` builds one that cannot reach the Monitor. Preview launch arguments are in docs/DEVELOPMENT.md.
 - Kit tests: `Tests/EvniaKitTests` (frames, Level Changes and Brightness verification, refused vs unconfirmed Changes, Settings, Ambiglow through the `Ambiglow` module on a Simulated monitor (`AmbiglowTests`), the Operation gate table, what `PanelModel` shows after a refused or unconfirmed Change (`ChangeNoticeTests`), golden wire logs (`AmbiglowWireTests` and per operation), Simulated monitor faults). App tests: `Tests/EvniaAppTests` (`PanelModel` races, Brightness keys, Shortcuts).
 - Code under `#if EVNIA_VERIFY` (`ControlTrial.swift`, `LightingIntegration.swift`) writes to the real Monitor. Compile with that flag or run that code only after Jason approves that specific run.

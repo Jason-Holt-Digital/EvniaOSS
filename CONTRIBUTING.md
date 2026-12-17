@@ -21,6 +21,16 @@ sh build-app.sh debug        # a debug app; launch it with --simulated for previ
 
 Don't name your checkout or worktree folder `sparkle`. SwiftPM takes the package identity from the folder name, which then clashes with the Sparkle dependency.
 
+## Formatting
+
+`.swift-format` sets the style, and CI fails on any difference. Format before you push:
+
+```sh
+swift format format --in-place --parallel --recursive Sources Tests Package.swift scripts/front-window.swift
+```
+
+To check staged Swift files on every commit, run `git config core.hooksPath .githooks` once.
+
 ## Hardware safety
 
 EvniaOSS writes to a real monitor over DDC/CI, where a failed send may still have changed a setting. [ADR 0001](docs/adr/0001-hardware-safety-rules.md) lists the rules every change must keep: only changes the user just chose, one operation at a time, fresh reads before writing, readback after, no automatic retry or undo. It never writes input, USB-C mode, KVM, MultiView or scaling, and never sends a reset, power-off or firmware command. Don't run another DDC tool (MonitorControl, BetterDisplay, Lunar, ddcutil) while EvniaOSS or evnia talks to the monitor. A refactor that makes a rule look redundant still keeps it.
