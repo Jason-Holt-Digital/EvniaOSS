@@ -3,13 +3,14 @@ import EvniaKit
 import SwiftUI
 
 @main
-final class MenuApp: NSObject, NSApplicationDelegate {
+final class MenuApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
     private lazy var model = PanelModel()
     private var keys: KeySettings?
     private var updates: AppUpdates?
     private var detailsWindow: NSWindow?
+    private var previousApp: NSRunningApplication?
     #if DEBUG
     private var testWindow: NSPanel?
     #endif
@@ -30,6 +31,7 @@ final class MenuApp: NSObject, NSApplicationDelegate {
         button.target = self
         button.action = #selector(toggle)
         popover.behavior = .transient
+        popover.delegate = self
         #if EVNIA_PAUSED
         let controller = NSHostingController(rootView: PausedPanel())
         controller.sizingOptions = [.preferredContentSize]
@@ -84,6 +86,9 @@ final class MenuApp: NSObject, NSApplicationDelegate {
         for event in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification] {
             center.addObserver(self, selector: #selector(sleeping), name: event, object: nil)
         }
+        center.addObserver(self, selector: #selector(appActivated),
+            name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        remember(NSWorkspace.shared.frontmostApplication)
         model.refresh()
         #if !DEBUG
         button.performClick(nil)
@@ -145,6 +150,17 @@ final class MenuApp: NSObject, NSApplicationDelegate {
 
     @objc private func sleeping() { model.disconnect() }
 
+    // Opening EvniaOSS from Finder, the Dock or Spotlight activates it before the panel opens, so the app to
+    // hand back to has to be remembered from earlier activations.
+    @objc private func appActivated(_ notification: Notification) {
+        remember(notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
+    }
+
+    private func remember(_ app: NSRunningApplication?) {
+        guard let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        previousApp = app
+    }
+
     @objc private func recheck() {
         model.disconnect()
         model.refresh(after: .milliseconds(550))
@@ -159,8 +175,19 @@ final class MenuApp: NSObject, NSApplicationDelegate {
             keys?.refresh()
             model.refresh()
             #endif
+            NSApp.activate()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            // A status item's popover doesn't become key on its own, so its controls would draw in the
+            // inactive (greyed) style until hovered.
+            popover.contentViewController?.view.window?.makeKey()
         }
+    }
+
+    // Brightness keys follow the focused window, so an active EvniaOSS with no window open leaves them
+    // with no display to act on. Hand activation back unless the panel opened All controls or another window.
+    func popoverDidClose(_ notification: Notification) {
+        guard NSApp.isActive, !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) else { return }
+        previousApp?.activate()
     }
 
     private func statusIcon() -> NSImage {
