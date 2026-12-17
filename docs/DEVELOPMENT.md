@@ -63,6 +63,10 @@ for item in measurements {
 
 The shared actor serializes complete operations within the process. Do not run competing display tools. A missing, ambiguous or changed target throws. Individual failures stay separate from a valid zero. The public API is read-only.
 
+## Display report
+
+`swift run evnia --report` (or `EvniaOSS.app/Contents/Helpers/evnia --report` in a built app) prints a Markdown report for the "Another Evnia model" issue template. It lists every external display with its EDID name, manufacturer and product ID (no serial numbers or EDID UUID) and whether EvniaOSS supports it. For Philips displays with a DDC service it reads the capabilities string, every standard VCP code in the app's catalogue, and every Philips extension code the app uses, each twice after rotating Marker reads. It sends only Get and Capabilities requests (`ReportRequest` has no Set case, and `DisplayReportTests` fails on any other frame) and nothing at all to other brands. It refuses to start while EvniaOSS, MonitorControl, BetterDisplay or Lunar is running. Codes outside the app's catalogue, such as the OLED panel-care codes of other models, are never read; the capabilities string shows which exist.
+
 ## One-time brightness verification
 
 **Changes the physical display. Do not repeat without permission.** Only `swift run evnia --verify-brightness=100:95:100` opts in. There is no arbitrary setting command. It requires all four reads and stable brightness of 100/100, sends a single 95 request, reads it back and immediately restores 100. It verifies the original twice on the same connection. Cancellation or an error after the attempt still triggers restoration. Only restoration can retry, once.

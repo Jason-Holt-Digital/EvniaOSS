@@ -163,6 +163,10 @@ _Avoid_: fake monitor, demo, fixture, preview device
 The `evnia` command-line tool. It reads the **Monitor** and, only when asked explicitly, runs the one-time **Brightness verification**.
 _Avoid_: CLI, probe tool
 
+**Display report**:
+The **Diagnostic**'s read-only report on every external display, for asking support for another Evnia model: EDID name and IDs, whether EvniaOSS supports it, and for Philips displays the capabilities string and **Readings** of every **VCP code** the app uses. It sends only Get and Capabilities requests.
+_Avoid_: probe (the Diagnostic's `--probe` is a different, older read), model report
+
 **Brightness verification**:
 The **Diagnostic**'s one-time check that dims brightness from 100 to 95 and restores it.
 _Avoid_: dip test

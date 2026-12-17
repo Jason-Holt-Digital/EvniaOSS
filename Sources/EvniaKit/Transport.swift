@@ -7,14 +7,23 @@ import IOKit
 protocol DDCTransport: Sendable {
     /// Finds the single supported monitor. Reads the registry only; nothing goes on the wire.
     func locate() throws -> Target
-    func open(_ target: Target) throws -> any DDCLink
+    /// Lists every external display, whatever its model. Reads the registry only; nothing goes on the wire.
+    func survey() throws -> [SurveyedDisplay]
+    func open(proxy: UInt64) throws -> any DDCLink
 }
 
 protocol DDCLink {
     /// The wait runs even when the write reports an error: a failed write may still have reached the monitor.
     func write(_ frame: [UInt8], settle: Duration) throws(MonitorError)
-    /// Returns one 11-byte reply. The wait runs even when the read fails.
-    func read(settle: Duration) throws(MonitorError) -> [UInt8]
+    /// Returns the first `length` bytes the monitor sends. The wait runs even when the read fails.
+    func read(length: Int, settle: Duration) throws(MonitorError) -> [UInt8]
+}
+
+extension DDCLink {
+    /// Returns one 11-byte VCP reply.
+    func read(settle: Duration) throws(MonitorError) -> [UInt8] {
+        try read(length: 11, settle: settle)
+    }
 }
 
 struct IOKitTransport: DDCTransport {
@@ -26,8 +35,16 @@ struct IOKitTransport: DDCTransport {
         #endif
     }
 
-    func open(_ target: Target) throws -> any DDCLink {
-        let proxy = IOServiceGetMatchingService(kIOMainPortDefault, IORegistryEntryIDMatching(target.proxyID))
+    func survey() throws -> [SurveyedDisplay] {
+        #if EVNIA_PAUSED || EVNIA_FIXTURE
+        throw MonitorError.serviceUnavailable
+        #else
+        try Target.survey()
+        #endif
+    }
+
+    func open(proxy proxyID: UInt64) throws -> any DDCLink {
+        let proxy = IOServiceGetMatchingService(kIOMainPortDefault, IORegistryEntryIDMatching(proxyID))
         guard proxy != 0 else { throw MonitorError.serviceUnavailable }
         defer { IOObjectRelease(proxy) }
         guard let service = IOAVServiceCreateWithService(nil, proxy) else {
@@ -45,13 +62,13 @@ struct IOKitTransport: DDCTransport {
             guard result == 0 else { throw .transport(result) }
         }
 
-        func read(settle: Duration) throws(MonitorError) -> [UInt8] {
+        func read(length: Int, settle: Duration) throws(MonitorError) -> [UInt8] {
             defer { pause(settle) }
-            // The AV service transfers 12 bytes; only the first 11 form the VCP reply.
-            var buffer = [UInt8](repeating: 0, count: 12)
-            let result = IOAVServiceReadI2C(service, 0x37, 0x51, &buffer, 12)
+            // The AV service transfers one byte more than the reply, as 12 bytes for an 11-byte VCP reply.
+            var buffer = [UInt8](repeating: 0, count: length + 1)
+            let result = IOAVServiceReadI2C(service, 0x37, 0x51, &buffer, UInt32(buffer.count))
             guard result == 0 else { throw .transport(result) }
-            return Array(buffer.prefix(11))
+            return Array(buffer.prefix(length))
         }
 
         private func pause(_ wait: Duration) {

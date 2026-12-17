@@ -16,7 +16,7 @@ package final class SimulatedMonitor: DDCTransport {
     }
 
     enum Step {
-        case locate, open
+        case locate, survey, open
         case write([UInt8], settle: Duration)
         case read(settle: Duration)
     }
@@ -41,7 +41,13 @@ package final class SimulatedMonitor: DDCTransport {
         var failedSets: [FailedSet] = []
         var ignoresSets = false
         var onStep: (@Sendable (Step) -> Void)?
+        var surveyed: [SurveyedDisplay]?
     }
+
+    /// An illustrative capabilities string in the MCCS format, not one read from the PHLC461.
+    static let capabilityString = "(prt(lcd)type(LCD)model(34M2C5601QA)cmds(01 02 03 0C E3 F3)"
+        + "vcp(10 12 14(02 04 05 06 07 08 0A 0B) 60(0F 11 12 15) 62 72 87 8D(01 02) AE C0 C9 DC DF E2(A0) EB F0)"
+        + "mccs_ver(2.2))"
 
     static let target = Target(
         display: Display(name: "34M2C5601QA", manufacturer: "PHL", vendor: 0x410C, product: 0xC461,
@@ -109,6 +115,12 @@ package final class SimulatedMonitor: DDCTransport {
         }
     }
 
+    /// What `survey()` lists. Nil lists only the current Target.
+    var surveyedDisplays: [SurveyedDisplay]? {
+        get { state.withLock { $0.surveyed } }
+        set { state.withLock { $0.surveyed = newValue } }
+    }
+
     func forgetSteps() { state.withLock { $0.steps.removeAll() } }
 
     /// One line per wire event: locate, open, write <hex>, read, and wait <ms> after a step that settles.
@@ -116,6 +128,7 @@ package final class SimulatedMonitor: DDCTransport {
         steps.flatMap { step -> [String] in
             switch step {
             case .locate: ["locate"]
+            case .survey: ["survey"]
             case .open: ["open"]
             case .write(let frame, let settle):
                 ["write " + hex(frame)] + Self.wait(settle)
@@ -141,7 +154,13 @@ package final class SimulatedMonitor: DDCTransport {
         record(.locate) { $0.target }
     }
 
-    func open(_ target: Target) throws -> any DDCLink {
+    func survey() throws -> [SurveyedDisplay] {
+        record(.survey) { state in
+            state.surveyed ?? [SurveyedDisplay(display: state.target.display, proxyID: state.target.proxyID)]
+        }
+    }
+
+    func open(proxy: UInt64) throws -> any DDCLink {
         record(.open) { _ in }
         return Link(monitor: self)
     }
@@ -161,7 +180,7 @@ package final class SimulatedMonitor: DDCTransport {
             }.get()
         }
 
-        func read(settle: Duration) throws(MonitorError) -> [UInt8] {
+        func read(length: Int, settle: Duration) throws(MonitorError) -> [UInt8] {
             try monitor.record(.read(settle: settle)) { state -> Result<[UInt8], MonitorError> in
                 defer { state.clock += settle }
                 var reply: [UInt8]
@@ -177,7 +196,7 @@ package final class SimulatedMonitor: DDCTransport {
                     state.corruptReply = false
                     reply[9] ^= 0x01
                 }
-                return .success(reply)
+                return .success(Array((reply + repeatElement(0, count: max(0, length - reply.count))).prefix(length)))
             }.get()
         }
     }
@@ -191,6 +210,12 @@ package final class SimulatedMonitor: DDCTransport {
         guard frame.count >= 3, frame[0] == 0x80 | UInt8(frame.count - 2),
               frame.reduce(0x6E ^ 0x51, ^) == 0 else { return }
         let payload = Array(frame.dropFirst().dropLast())
+        if payload.count == 3, payload[0] == 0xF3 {
+            let offset = Int(payload[1]) << 8 | Int(payload[2])
+            let bytes = capabilityReply(offset: offset, from: Array(capabilityString.utf8))
+            state.replies.append(Pending(bytes: bytes, ready: state.clock + state.latency))
+            return
+        }
         let isExtension = payload.count >= 4 && payload[1] == 0xE2 && payload[2] == 0xA0
         let code = isExtension ? 0xE2A000 | UInt32(payload[3]) : UInt32(payload[1])
         let value = isExtension ? Array(payload.dropFirst(4)) : Array(payload.dropFirst(2))
@@ -203,6 +228,13 @@ package final class SimulatedMonitor: DDCTransport {
         default:
             break
         }
+    }
+
+    /// One capabilities fragment of up to 32 bytes; an empty fragment marks the end.
+    static func capabilityReply(offset: Int, from string: [UInt8]) -> [UInt8] {
+        let data = offset < string.count ? Array(string[offset..<min(offset + 32, string.count)]) : []
+        let bytes: [UInt8] = [0x6E, 0x80 | UInt8(data.count + 3), 0xE3, UInt8(offset >> 8), UInt8(offset & 0xFF)] + data
+        return bytes + [bytes.reduce(0x50, ^)]
     }
 
     static func reply(to code: UInt32, echo: UInt8, setting: Setting?) -> [UInt8] {

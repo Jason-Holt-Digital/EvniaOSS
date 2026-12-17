@@ -69,6 +69,16 @@ The app is signed with a Developer ID and notarized by Apple. The first time you
 - macOS 26 or newer
 - A Philips Evnia 34M2C5601QA with DDC/CI turned on in the monitor's menu
 
+## Another Evnia model
+
+Other Evnia models are not supported yet: the app doesn't find them. To ask for one, open an [Another Evnia model](https://github.com/Jason-Holt-Digital/EvniaOSS/issues/new?template=another-evnia-model.yml) issue with a display report. Releases after 0.4.0 include a read-only report tool. Quit EvniaOSS and any other display tool, then run:
+
+```sh
+/Applications/EvniaOSS.app/Contents/Helpers/evnia --report | pbcopy
+```
+
+The report only reads. It sends DDC/CI Get and Capabilities requests to Philips displays and nothing to other displays, and it changes no setting. It lists each external display's EDID name and product ID, without serial numbers, and copies the report to the clipboard for the issue.
+
 ## Safety
 
 - EvniaOSS never updates firmware, never sends a factory or settings reset, and never powers the monitor off.
