@@ -62,7 +62,7 @@ struct ControlCenter: View {
                         }
                         .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
                         .controlSize(.large).keyboardShortcut("r", modifiers: .command)
-                        .disabled(model.refreshing || model.profileBusy || model.lightingBusy || model.shortcutBusy || Level.allCases.contains(where: model.pending))
+                        .disabled(model.isRunning(.refresh) || !model.canStart(.refresh))
                         .help("Refresh display readings (⌘R). Philips extensions are inferred from repeated replies.")
                     }
                 }
@@ -70,7 +70,7 @@ struct ControlCenter: View {
                 if page == .firmware && model.snapshot == nil {
                     Firmware(model: model, data: nil, simulated: simulated)
                 } else if model.snapshot == nil {
-                    if model.refreshing {
+                    if model.isRunning(.refresh) {
                         ProgressView("Checking display…").frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         ContentUnavailableView("Display unavailable", systemImage: "display",
@@ -189,7 +189,7 @@ private struct DetailContent: View {
                     }
                 }
                 .formStyle(.grouped)
-                .disabled(saving || model.profileBusy)
+                .disabled(saving || !model.canStart(.setting))
                 .overlay(alignment: .topTrailing) {
                     if saving { ProgressView().controlSize(.small).padding() }
                 }
@@ -256,10 +256,10 @@ private struct DetailContent: View {
                 if model.pending(level) { ProgressView().controlSize(.mini) }
                 Slider(value: Binding(get: { Double(value) }, set: { model.set(level, to: Int($0.rounded())) }),
                        in: 0...100) { Text(title) }.labelsHidden().frame(width: 180)
-                    .accessibilityValue("\(value) percent").disabled(model.shortcutBusy)
+                    .accessibilityValue("\(value) percent").disabled(!model.canStart(.level))
                 Text("\(value)%").foregroundStyle(.primary).monospacedDigit().frame(width: 44, alignment: .trailing)
             } else {
-                Text(model.failed.contains(level) ? "Not confirmed. Refresh." : "Unavailable")
+                Text(model.unconfirmed(.level(level)) ? "Not confirmed. Refresh." : "Unavailable")
             }
         }
     }

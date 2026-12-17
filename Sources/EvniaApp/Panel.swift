@@ -92,7 +92,7 @@ struct Panel: View {
                 .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
                 .controlSize(.large).help("Refresh display readings (⌘R)")
                 .keyboardShortcut("r", modifiers: .command)
-                .disabled(model.refreshing || model.profileBusy || model.lightingBusy || model.shortcutBusy || Level.allCases.contains(where: model.pending))
+                .disabled(model.isRunning(.refresh) || !model.canStart(.refresh))
         }
     }
 
@@ -123,7 +123,7 @@ struct Panel: View {
                     .accessibilityValue("\(value) percent")
                     .controlSize(hero ? .extraLarge : .large)
                     .tint(.accentColor)
-                    .disabled(model.profileBusy || model.shortcutBusy)
+                    .disabled(!model.canStart(.level))
             }
         } else {
             unavailable(title, level: level)
@@ -134,14 +134,14 @@ struct Panel: View {
         HStack {
             Text(title)
             Spacer()
-            Text(model.failed.contains(level) ? "Not confirmed. Refresh." : "Unavailable")
+            Text(model.unconfirmed(.level(level)) ? "Not confirmed. Refresh." : "Unavailable")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }
 
     private var connectionStatus: some View {
         VStack(spacing: 8) {
-            if model.refreshing {
+            if model.isRunning(.refresh) {
                 ProgressView().controlSize(.small)
                 Text("Checking display…")
             } else {
@@ -163,7 +163,7 @@ struct SmartImageMenu: View {
     let compact: Bool
 
     var body: some View {
-        if model.profileBusy {
+        if model.isRunning(.profile) {
             HStack {
                 Text("SmartImage")
                 Spacer()
@@ -171,7 +171,7 @@ struct SmartImageMenu: View {
                 Text("Applying…")
             }.frame(minHeight: 34)
         } else if let current, Item.sdrProfiles[current] != nil, current == model.snapshot?.profile,
-                  !model.profileFailed {
+                  !model.unconfirmed(.profile) {
             let revision = model.revision
             DisplayMenu(title: "SmartImage", current: current, options: Item.sdrProfiles.keys.sorted(),
                         symbol: compact ? "photo.on.rectangle" : nil,
@@ -186,7 +186,7 @@ struct SmartImageMenu: View {
     }
 
     private var unavailable: String {
-        if model.profileFailed { return "Not confirmed. Refresh." }
+        if model.unconfirmed(.profile) { return "Not confirmed. Refresh." }
         guard let current else { return "Unavailable" }
         if current != model.snapshot?.profile { return "Refresh needed" }
         return "HDR · Use monitor"

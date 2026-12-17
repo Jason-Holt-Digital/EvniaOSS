@@ -1,0 +1,80 @@
+package enum PanelOperation: CaseIterable, Hashable, Sendable {
+    case refresh, level, profile, shortcut, lighting, setting
+}
+
+package enum PanelReading: Hashable, Sendable {
+    case level(Level), profile, lighting
+}
+
+enum PanelFailure: Equatable {
+    case disconnected(MonitorError)
+    case unconfirmed
+
+    init(_ error: any Error) {
+        if let reason = error as? MonitorError,
+           [.connectionChanged, .ambiguousTarget, .targetMissing, .serviceUnavailable].contains(reason) {
+            self = .disconnected(reason)
+        } else {
+            self = .unconfirmed
+        }
+    }
+}
+
+/// Which panel operations may run at the same time. Monitor I/O is already serialized by the device actor;
+/// the gate keeps a baseline from going stale under an operation that depends on it.
+struct OperationGate {
+    struct Ticket: Hashable {
+        fileprivate let id: Int
+    }
+
+    private static let conflicts: Set<Set<PanelOperation>> = [
+        [.refresh], [.refresh, .level], [.refresh, .profile], [.refresh, .shortcut], [.refresh, .lighting],
+        [.level, .profile], [.level, .shortcut],
+        [.profile], [.profile, .shortcut], [.profile, .lighting], [.profile, .setting],
+        [.shortcut], [.shortcut, .lighting],
+        [.lighting],
+        [.setting],
+    ]
+    /// A refresh only reads, so these replace a running refresh instead of waiting for it.
+    private static let preemptRefresh: Set<PanelOperation> = [.refresh, .level, .shortcut]
+
+    private var running: [Ticket: PanelOperation] = [:]
+    private var lastID = 0
+
+    func isRunning(_ operation: PanelOperation) -> Bool {
+        running.values.contains(operation)
+    }
+
+    func canStart(_ operation: PanelOperation) -> Bool {
+        running.values.allSatisfy { other in
+            !Self.conflicts.contains([operation, other]) || preempts(operation, other)
+        }
+    }
+
+    /// `preempted` is true when a running refresh was replaced; the caller cancels its work.
+    mutating func begin(_ operation: PanelOperation) -> (ticket: Ticket, preempted: Bool)? {
+        guard canStart(operation) else { return nil }
+        let preempted = running.values.contains { preempts(operation, $0) }
+        if preempted { running = running.filter { !preempts(operation, $0.value) } }
+        lastID += 1
+        let ticket = Ticket(id: lastID)
+        running[ticket] = operation
+        return (ticket, preempted)
+    }
+
+    func isCurrent(_ ticket: Ticket) -> Bool {
+        running[ticket] != nil
+    }
+
+    @discardableResult mutating func end(_ ticket: Ticket) -> Bool {
+        running.removeValue(forKey: ticket) != nil
+    }
+
+    mutating func reset() {
+        running.removeAll()
+    }
+
+    private func preempts(_ operation: PanelOperation, _ other: PanelOperation) -> Bool {
+        other == .refresh && Self.preemptRefresh.contains(operation)
+    }
+}
