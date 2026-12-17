@@ -1,0 +1,50 @@
+# EvniaOSS
+
+A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. Swift package, no dependencies, Apple silicon, macOS 26+, Swift 6.3+.
+
+- Domain words: [GLOSSARY.md](GLOSSARY.md). Use those terms in new names, comments, commits and PRs. Existing identifiers keep their names until a pull request renames them on purpose.
+- Decisions not to re-open: [docs/adr/](docs/adr/). [ADR 0001](docs/adr/0001-hardware-safety-rules.md) holds the hardware safety rules.
+- User docs: [README.md](README.md). Previews and the Diagnostic: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Releases: [docs/RELEASING.md](docs/RELEASING.md).
+
+## Safety
+
+- Keep every rule in ADR 0001 when you change code. A refactor that seems to make one redundant still keeps it.
+- Write to the real Monitor only when Jason has approved that specific run. Everything else uses a Simulated monitor.
+
+## Where things live
+
+| Concern | Files |
+| --- | --- |
+| C shim for the private IOAVService I2C calls | `Sources/CDisplay/` |
+| DDC/CI frames and reply decoding, `MonitorError` | `Sources/EvniaKit/DDC.swift` |
+| Finding the one Monitor and its Target in the IORegistry | `Sources/EvniaKit/Display.swift` |
+| The `Evnia` actor (serializes Operations), the IOKit transport, wire timing, Marker reads, Brightness verification | `Sources/EvniaKit/Evnia.swift` |
+| Levels, `Edit`, `PanelSnapshot`, the `PanelDevice` protocol | `Sources/EvniaKit/Controls.swift` |
+| Setting catalogue (VCP codes, accepted replies), Locks, SmartImage preset Changes, Setting Changes and their Guard reads | `Sources/EvniaKit/MonitorDetails.swift` |
+| Ambiglow values, reply checks, read order | `Sources/EvniaKit/Ambiglow.swift` |
+| Ambiglow Changes: allowed Changes, Baseline check, Effect verification | `Sources/EvniaKit/LightingChange.swift` |
+| App state: busy flags, coalesced Level Changes, Refresh, disconnect | `Sources/EvniaKit/PanelModel.swift` |
+| Simulated monitor data (DEBUG only) | `Sources/EvniaKit/DemoReadouts.swift`; `PreviewDevice` in `Sources/EvniaApp/App.swift` (its `--preview-live` mode reads the real Monitor) |
+| App entry, menu bar item, wake and sleep handling | `Sources/EvniaApp/App.swift` |
+| Menu panel and SmartImage menu | `Sources/EvniaApp/Panel.swift` |
+| All controls window and its pages | `Sources/EvniaApp/ControlCenter.swift` |
+| Ambiglow views | `Sources/EvniaApp/LightingView.swift` |
+| Display names for Settings and values | `Sources/EvniaApp/Labels.swift` |
+| Settings view, Brightness keys opt-in, Open at login | `Sources/EvniaApp/KeyPreferences.swift` |
+| Brightness keys: event tap and focused-window lookup | `Sources/EvniaApp/BrightnessKeyRouter.swift`, `Sources/EvniaApp/EvniaWindowFocus.swift` |
+| Shortcuts actions | `Sources/EvniaApp/BrightnessIntents.swift` |
+| The `evnia` Diagnostic | `Sources/Diagnostic/main.swift` |
+
+## Build and test
+
+- `swift test --jobs 3` runs every default test against Simulated monitors. CI steps are in `.github/workflows/ci.yml`.
+- `sh build-app.sh debug` builds the app; `sh build-app.sh fixture` builds one that cannot reach the Monitor. Preview launch arguments are in docs/DEVELOPMENT.md.
+- Kit tests: `Tests/EvniaKitTests` (frames, Level Changes and Brightness verification, Settings and Ambiglow). App tests: `Tests/EvniaAppTests` (`PanelModel` races, Brightness keys, Shortcuts).
+- Code under `#if EVNIA_VERIFY` (`ControlTrial.swift`, `LightingIntegration.swift`) writes to the real Monitor. Compile with that flag or run that code only after Jason approves that specific run.
+- `swift run evnia`, `evnia --read` and `evnia --probe` only read. `evnia --verify-brightness=100:95:100` writes and needs the same approval.
+
+## Working rules
+
+- When a change moves a concern to another file, update the table above in the same pull request.
+- Name new types after GLOSSARY.md terms. If a new concept has no term, add it to GLOSSARY.md in the same pull request.
+- Record a decision in `docs/adr/` (next number, kept short) only when it is hard to reverse, surprising without context and the result of a real trade-off.
