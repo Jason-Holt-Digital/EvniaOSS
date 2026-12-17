@@ -5,7 +5,7 @@ Signed releases come from `scripts/release.sh`. The Release workflow runs it on 
 ## Cut a release
 
 1. Set `CFBundleShortVersionString` and increase `CFBundleVersion` in `Info.plist`, write the release notes in `docs/release-notes/<version>.md`, then merge to `main`. The notes go into the GitHub release and into the update alert.
-2. Tag and push: `git tag v0.4.1 && git push origin v0.4.1`.
+2. Tag and push: `git tag v0.5.0 && git push origin v0.5.0`.
 3. The Release workflow builds, signs, notarizes and staples the app and the DMG, then creates a **draft** GitHub release with `EvniaOSS-<version>.dmg`, `SHA256SUMS.txt` and `appcast.xml`. It fails if the tag doesn't match `Info.plist`.
 4. Review the draft on GitHub, edit the notes, then publish it. Publishing is what ships the update: installed copies read the feed from the latest published release.
 
