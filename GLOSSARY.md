@@ -85,11 +85,11 @@ A **Change** whose **Readback** matches the requested value.
 _Avoid_: successful write
 
 **Refused change**:
-A **Change** the app stopped before anything was sent, because it was not allowed or out of range, a **Pre-read** or **Guard read** did not match, a read failed, the user cancelled it, or the **Monitor** was **Disconnected**. The **Monitor** is known to be unchanged, so the app says "Not changed" and keeps showing the last **Reading**.
+A **Change** the app stopped before any Set write was attempted: it was not allowed or out of range, a **Pre-read** or **Guard read** did not match, a read failed, or it was cancelled. The **Monitor** is known to be unchanged, so the app says "Not changed" and keeps showing the last **Reading**. If the **Monitor** was **Disconnected**, the app says "Display disconnected" instead.
 _Avoid_: not sent, rejected, blocked
 
 **Unconfirmed change**:
-A **Change** that was sent but whose **Readback** did not match, or never arrived. The app says "Couldn't confirm" and asks for a **Refresh**; it never retries or undoes the **Change**.
+A **Change** whose Set write was attempted, even one that reported an error, but whose **Readback** did not match or never arrived. The app says "Couldn't confirm" and asks for a **Refresh**; it never retries or undoes the **Change**.
 _Avoid_: failed write, error
 
 **Operation**:

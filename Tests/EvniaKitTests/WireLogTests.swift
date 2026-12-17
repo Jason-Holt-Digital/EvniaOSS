@@ -435,7 +435,7 @@ private let golden: [String: [String]] = [
         "wait 150ms",
         "read",
         "wait 50ms",
-        "→ refused(EvniaKit.Refusal.notAllowed)",
+        "→ refused(Refusal.notAllowed)",
     ],
     "SmartImage to Standard": [
         "locate",
@@ -578,7 +578,7 @@ private let golden: [String: [String]] = [
         "write 82 01 DC 60",
         "wait 60ms",
         "read",
-        "→ refused(EvniaKit.Refusal.staleBaseline)",
+        "→ refused(Refusal.staleBaseline)",
     ],
     "Ambiglow colour to red": [
         "locate",
