@@ -3,14 +3,14 @@ import EvniaKit
 import SwiftUI
 
 @main
-final class MenuApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+final class MenuApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let popover = NSPopover()
+    private var panel: MenuPanelWindow?
+    private var outsideClicks: Any?
     private lazy var model = PanelModel()
     private var keys: KeySettings?
     private var updates: AppUpdates?
     private var detailsWindow: NSWindow?
-    private var previousApp: NSRunningApplication?
     #if DEBUG
     private var testWindow: NSPanel?
     #endif
@@ -30,19 +30,16 @@ final class MenuApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         button.toolTip = "EvniaOSS display controls"
         button.target = self
         button.action = #selector(toggle)
-        popover.behavior = .transient
-        popover.delegate = self
         #if EVNIA_PAUSED
         let controller = NSHostingController(rootView: PausedPanel())
         controller.sizingOptions = [.preferredContentSize]
-        popover.contentViewController = controller
+        makePanel(controller)
         updates = AppUpdates()
         #else
         #if DEBUG
         let args = CommandLine.arguments
         if args.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         if args.contains("--light") { NSApp.appearance = NSAppearance(named: .aqua) }
-        popover.appearance = NSApp.appearance
         #if EVNIA_FIXTURE
         let fixture = true
         #else
@@ -76,7 +73,10 @@ final class MenuApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         let controller = NSHostingController(rootView: root)
         controller.sizingOptions = [.preferredContentSize]
-        popover.contentViewController = controller
+        makePanel(controller)
+        #if DEBUG
+        panel?.appearance = NSApp.appearance
+        #endif
         NotificationCenter.default.addObserver(self, selector: #selector(recheck),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         let center = NSWorkspace.shared.notificationCenter
@@ -86,9 +86,6 @@ final class MenuApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         for event in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification] {
             center.addObserver(self, selector: #selector(sleeping), name: event, object: nil)
         }
-        center.addObserver(self, selector: #selector(appActivated),
-            name: NSWorkspace.didActivateApplicationNotification, object: nil)
-        remember(NSWorkspace.shared.frontmostApplication)
         model.refresh()
         #if !DEBUG
         button.performClick(nil)
@@ -100,7 +97,7 @@ final class MenuApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 if args.contains("--details") {
                     showControls(simulated: fixture, background: true)
                 } else if fixture && args.contains("--test-window") {
-                    // NSPopover is not an AXWindow. Host the same controls in a nonactivating
+                    // The Menu panel closes when it resigns key. Host the same controls in a titled
                     // test panel for background accessibility checks, never with live DDC.
                     let window = NSPanel(contentRect: .zero, styleMask: [.titled, .nonactivatingPanel],
                                          backing: .buffered, defer: false)
@@ -122,12 +119,12 @@ final class MenuApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !popover.isShown { item.button?.performClick(nil) }
+        if panel?.isVisible != true { item.button?.performClick(nil) }
         return true
     }
 
     private func showControls(simulated: Bool, background: Bool = false) {
-        popover.performClose(nil)
+        closePanel()
         if detailsWindow == nil {
             let root = ControlCenter(model: model, simulated: simulated)
             let window = NSWindow(contentViewController: NSHostingController(rootView: root))
@@ -150,44 +147,45 @@ final class MenuApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc private func sleeping() { model.disconnect() }
 
-    // Opening EvniaOSS from Finder, the Dock or Spotlight activates it before the panel opens, so the app to
-    // hand back to has to be remembered from earlier activations.
-    @objc private func appActivated(_ notification: Notification) {
-        remember(notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
-    }
-
-    private func remember(_ app: NSRunningApplication?) {
-        guard let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
-        previousApp = app
-    }
-
     @objc private func recheck() {
         model.disconnect()
         model.refresh(after: .milliseconds(550))
     }
 
+    private func makePanel(_ controller: NSViewController) {
+        let window = MenuPanelWindow(content: controller)
+        window.delegate = self
+        window.onClose = { [weak self] in self?.closePanel() }
+        panel = window
+    }
+
     @objc private func toggle() {
-        guard let button = item.button else { return }
-        if popover.isShown {
-            popover.performClose(nil)
-        } else {
-            #if !EVNIA_PAUSED
-            keys?.refresh()
-            model.refresh()
-            #endif
-            NSApp.activate()
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            // A status item's popover doesn't become key on its own, so its controls would draw in the
-            // inactive (greyed) style until hovered.
-            popover.contentViewController?.view.window?.makeKey()
+        guard let button = item.button, let icon = button.window, let panel else { return }
+        if panel.isVisible { return closePanel() }
+        #if !EVNIA_PAUSED
+        keys?.refresh()
+        model.refresh()
+        #endif
+        let iconFrame = icon.convertToScreen(button.convert(button.bounds, to: nil))
+        panel.open(below: iconFrame, on: icon.screen)
+        outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated {
+                // A click on the icon arrives here too; toggle() closes the panel for it.
+                guard !iconFrame.contains(NSEvent.mouseLocation) else { return }
+                self?.closePanel()
+            }
         }
     }
 
-    // Brightness keys follow the focused window, so an active EvniaOSS with no window open leaves them
-    // with no display to act on. Hand activation back unless the panel opened All controls or another window.
-    func popoverDidClose(_ notification: Notification) {
-        guard NSApp.isActive, !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) else { return }
-        previousApp?.activate()
+    private func closePanel() {
+        if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
+        outsideClicks = nil
+        panel?.orderOut(nil)
+        keys?.showPreferences = false
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        if notification.object as? MenuPanelWindow === panel { closePanel() }
     }
 
     private func statusIcon() -> NSImage {

@@ -32,6 +32,7 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 | Previews (DEBUG only): `PreviewDevice` runs `--simulated` on a `SimulatedMonitor`; its `--preview-live` mode only reads the real Monitor | `Sources/EvniaApp/App.swift` |
 | App entry, menu bar item, wake and sleep handling | `Sources/EvniaApp/App.swift` |
 | Menu panel and SmartImage menu | `Sources/EvniaApp/Panel.swift` |
+| The Menu panel's window: key without activating the app, placed under the menu bar icon | `Sources/EvniaApp/MenuPanelWindow.swift` |
 | All controls window and its pages | `Sources/EvniaApp/ControlCenter.swift` |
 | Ambiglow views | `Sources/EvniaApp/LightingView.swift` |
 | Display names for Settings and values | `Sources/EvniaApp/Labels.swift` |
