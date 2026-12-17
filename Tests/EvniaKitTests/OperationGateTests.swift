@@ -46,23 +46,33 @@ struct OperationGateTests {
         (MonitorError.targetMissing, true), (.ambiguousTarget, true), (.connectionChanged, true),
         (.serviceUnavailable, true), (.transport(-536870212), false), (.invalidReply, false),
         (.unsupported, false), (.unsafeBaseline, false), (.dimNotConfirmed, false),
-        (.restoreUnconfirmed, false), (.outOfRange, false), (.updateNotConfirmed, false), (.busy, false),
+        (.restoreUnconfirmed, false), (.outOfRange, false), (.updateNotConfirmed, false),
     ])
-    func failureClassifier(error: MonitorError, disconnects: Bool) {
+    func monitorErrorsOutsideAChangeAreUnconfirmed(error: MonitorError, disconnects: Bool) {
         #expect(OperationFailure(error) == (disconnects ? .disconnected(error) : .unconfirmed))
     }
 
-    @Test func otherErrorsAreUnconfirmed() {
-        #expect(OperationFailure(CancellationError()) == .unconfirmed)
+    @Test func aBusyGateRefuses() {
+        #expect(OperationFailure(MonitorError.busy) == .refused(nil))
+        #expect(OperationFailure(OperationFailure.refused(nil)) == .refused(nil))
     }
 
     @Test(arguments: [
         (ChangeFailure.refused(.disconnected(.targetMissing)), OperationFailure.disconnected(.targetMissing)),
         (.unconfirmed(.connectionChanged), .disconnected(.connectionChanged)),
-        (.refused(.staleBaseline), .unconfirmed), (.refused(.unreadable(.invalidReply)), .unconfirmed),
-        (.unconfirmed(.updateNotConfirmed), .unconfirmed), (.unconfirmed(nil), .unconfirmed),
+        (.refused(.notAllowed), .refused(.notAllowed)), (.refused(.staleBaseline), .refused(.staleBaseline)),
+        (.refused(.outOfRange), .refused(.outOfRange)),
+        (.refused(.unsupported), .refused(.unsupported)), (.refused(.cancelled), .refused(.cancelled)),
+        (.refused(.unreadable(.invalidReply)), .refused(.unreadable(.invalidReply))),
+        (.unconfirmed(.updateNotConfirmed), .unconfirmed), (.unconfirmed(.transport(-1)), .unconfirmed),
+        (.unconfirmed(nil), .unconfirmed),
     ])
-    func changeFailuresKeepTheirDisconnect(failure: ChangeFailure, expected: OperationFailure) {
+    func changeFailuresKeepRefusedUnconfirmedAndDisconnected(failure: ChangeFailure, expected: OperationFailure) {
         #expect(OperationFailure(failure) == expected)
+    }
+
+    @Test func cancellationIsRefusedBeforeTheFirstSetWriteAndUnconfirmedAfter() {
+        #expect(OperationFailure(ChangeFailure.classify(CancellationError(), sent: false)) == .refused(.cancelled))
+        #expect(OperationFailure(ChangeFailure.classify(CancellationError(), sent: true)) == .unconfirmed)
     }
 }

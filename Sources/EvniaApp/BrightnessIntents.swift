@@ -29,7 +29,8 @@ struct EvniaBrightnessActions {
             return current
         } catch let failure as ChangeFailure {
             switch failure {
-            case .refused(.notAllowed), .refused(.staleBaseline): throw BrightnessShortcutError.locked
+            case .refused(.notAllowed): throw BrightnessShortcutError.locked
+            case .refused(.staleBaseline): throw BrightnessShortcutError.notChanged
             case .refused(.outOfRange): throw BrightnessShortcutError.outOfRange
             case .refused(.unsupported), .refused(.unreadable): throw BrightnessShortcutError.unavailable
             case .refused(.cancelled): throw CancellationError()
@@ -47,8 +48,8 @@ struct EvniaBrightnessActions {
         case .busy: .busy
         case .unsafeBaseline: .locked
         case .outOfRange: .outOfRange
-        case .connectionChanged: .changed
-        case .targetMissing, .ambiguousTarget, .serviceUnavailable, .unsupported: .unavailable
+        case .connectionChanged, .targetMissing, .serviceUnavailable: .disconnected
+        case .ambiguousTarget, .unsupported: .unavailable
         case .updateNotConfirmed: .notConfirmed
         default: reading ? .unavailable : .notConfirmed
         }
@@ -56,16 +57,17 @@ struct EvniaBrightnessActions {
 }
 
 nonisolated enum BrightnessShortcutError: LocalizedError, CustomLocalizedStringResourceConvertible {
-    case outOfRange, unavailable, changed, locked, notConfirmed, busy
+    case outOfRange, unavailable, disconnected, locked, notChanged, notConfirmed, busy
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .outOfRange: "Enter a whole number from 0 to 100."
         case .unavailable: "Couldn’t read brightness. Check that one supported Evnia is connected and awake."
-        case .changed: "The Evnia connection changed. Check the display and try again."
-        case .locked: "The current display mode locks brightness. Change modes on the Evnia first."
-        case .notConfirmed: "The Evnia didn’t confirm the requested brightness. Check its current value."
-        case .busy: "Another display change is in progress. Try again when it finishes."
+        case .disconnected: "Display disconnected. Connect your Evnia and try again."
+        case .locked: "Not changed. The current display mode locks brightness. Change modes on the Evnia first."
+        case .notChanged: "Not changed. The Evnia changed while the shortcut ran. Try again."
+        case .notConfirmed: "Couldn’t confirm the Evnia’s brightness. Check its current value."
+        case .busy: "Not changed. Another display change is in progress. Try again when it finishes."
         }
     }
 

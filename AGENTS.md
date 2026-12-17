@@ -28,7 +28,7 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 | Ambiglow values and reply checks; the `Ambiglow` module that reads a snapshot and applies one Change (read order, Marker reads, Pre-read, Effect confirmation, Settle waits after a Set, Readback, logging) | `Sources/EvniaKit/Ambiglow.swift` |
 | Ambiglow Change values: which Changes an Effect allows, the Set frame, what the Readback must match | `Sources/EvniaKit/LightingChange.swift` |
 | App state: coalesced Level Changes, Refresh, disconnect, Ambiglow snapshot | `Sources/EvniaKit/PanelModel.swift` |
-| Which Operations may run together, failure classes (Disconnected vs unconfirmed) | `Sources/EvniaKit/OperationGate.swift` |
+| Which Operations may run together; failure classes (Disconnected, refused, unconfirmed) and the `ChangeNotice` the views show ("Not changed", "Couldn't confirm") | `Sources/EvniaKit/OperationGate.swift` |
 | Previews (DEBUG only): `PreviewDevice` runs `--simulated` on a `SimulatedMonitor`; its `--preview-live` mode only reads the real Monitor | `Sources/EvniaApp/App.swift` |
 | App entry, menu bar item, wake and sleep handling | `Sources/EvniaApp/App.swift` |
 | Menu panel and SmartImage menu | `Sources/EvniaApp/Panel.swift` |
@@ -46,7 +46,7 @@ A SwiftUI menu bar app that controls one Philips Evnia 34M2C5601QA over DDC/CI. 
 
 - `swift test --jobs 3` runs every default test against Simulated monitors. CI steps are in `.github/workflows/ci.yml`.
 - `sh build-app.sh debug` builds the app; `sh build-app.sh fixture` builds one that cannot reach the Monitor. Preview launch arguments are in docs/DEVELOPMENT.md.
-- Kit tests: `Tests/EvniaKitTests` (frames, Level Changes and Brightness verification, refused vs unconfirmed Changes, Settings, Ambiglow through the `Ambiglow` module on a Simulated monitor (`AmbiglowTests`), the Operation gate table, golden wire logs (`AmbiglowWireTests` and per operation), Simulated monitor faults). App tests: `Tests/EvniaAppTests` (`PanelModel` races, Brightness keys, Shortcuts).
+- Kit tests: `Tests/EvniaKitTests` (frames, Level Changes and Brightness verification, refused vs unconfirmed Changes, Settings, Ambiglow through the `Ambiglow` module on a Simulated monitor (`AmbiglowTests`), the Operation gate table, what `PanelModel` shows after a refused or unconfirmed Change (`ChangeNoticeTests`), golden wire logs (`AmbiglowWireTests` and per operation), Simulated monitor faults). App tests: `Tests/EvniaAppTests` (`PanelModel` races, Brightness keys, Shortcuts).
 - Code under `#if EVNIA_VERIFY` (`ControlTrial.swift`, `LightingIntegration.swift`) writes to the real Monitor. Compile with that flag or run that code only after Jason approves that specific run.
 - Don't name a worktree folder `sparkle`: SwiftPM takes the root package's identity from the folder name, and it then clashes with the Sparkle dependency.
 - `swift run evnia`, `evnia --read` and `evnia --probe` only read. `evnia --verify-brightness=100:95:100` writes and needs the same approval.

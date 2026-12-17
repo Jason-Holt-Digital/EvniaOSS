@@ -73,8 +73,8 @@ struct ControlCenter: View {
                     if model.isRunning(.refresh) {
                         ProgressView("Checking display…").frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        ContentUnavailableView("Display unavailable", systemImage: "display",
-                                               description: Text("Connect one Evnia 34M2C5601QA and refresh."))
+                        ContentUnavailableView(model.problemTitle, systemImage: "display",
+                                               description: Text(model.problemDetail))
                     }
                 } else if page == .lighting {
                     LightingView(model: model)
@@ -170,15 +170,16 @@ private struct DetailContent: View {
     let model: PanelModel
     let page: DetailPage
     @State private var data: Readouts?
-    @State private var error: String?
+    @State private var error: (title: String, detail: String)?
     @State private var saving = false
+    @State private var notChanged = false
     @State private var confirmSound = false
 
     var body: some View {
         Group {
             if let error {
-                ContentUnavailableView("Refresh needed", systemImage: "exclamationmark.triangle",
-                                       description: Text(error))
+                ContentUnavailableView(error.title, systemImage: "exclamationmark.triangle",
+                                       description: Text(error.detail))
             } else if let data {
                 Form {
                     switch page {
@@ -191,7 +192,11 @@ private struct DetailContent: View {
                 .formStyle(.grouped)
                 .disabled(saving || !model.canStart(.setting))
                 .overlay(alignment: .topTrailing) {
-                    if saving { ProgressView().controlSize(.small).padding() }
+                    if saving {
+                        ProgressView().controlSize(.small).padding()
+                    } else if notChanged {
+                        Text("Not changed").font(.callout).foregroundStyle(.secondary).padding()
+                    }
                 }
             } else {
                 ProgressView("Reading \(page.rawValue)…").controlSize(.small)
@@ -200,7 +205,10 @@ private struct DetailContent: View {
         }
         .task {
             do { data = try await model.details(page) }
-            catch { self.error = "The display didn’t return a consistent reading. Check the connection and try again." }
+            catch {
+                self.error = ("Refresh needed",
+                              "The display didn’t return a consistent reading. Check the connection and try again.")
+            }
         }
     }
 
@@ -208,10 +216,20 @@ private struct DetailContent: View {
         guard let data, !saving else { return }
         let revision = model.revision
         saving = true
+        notChanged = false
         Task {
             defer { saving = false }
-            do { self.data = try await model.change(change, baseline: data, revision: revision) }
-            catch { self.error = "The setting changed elsewhere or the display didn’t confirm the request. Refresh before editing." }
+            do {
+                self.data = try await model.change(change, baseline: data, revision: revision)
+            } catch OperationFailure.refused(let refusal) {
+                notChanged = true
+                if refusal == .staleBaseline, let fresh = try? await model.details(page) { self.data = fresh }
+            } catch OperationFailure.disconnected {
+                // The model has disconnected; the window shows the disconnected Monitor.
+            } catch {
+                self.error = ("Couldn’t confirm",
+                              "The display didn’t confirm the change. Refresh to see its current settings.")
+            }
         }
     }
 
@@ -253,6 +271,7 @@ private struct DetailContent: View {
                 Label(lock.label, systemImage: "lock")
             } else if model.snapshot?.availability(level) == .editable, let value = model.value(level) {
                 if model.pending(level) { ProgressView().controlSize(.mini) }
+                if model.notChanged(.level(level)) { Text("Not changed").foregroundStyle(.secondary) }
                 Slider(value: Binding(get: { Double(value) }, set: { model.set(level, to: Int($0.rounded())) }),
                        in: 0...100) { Text(title) }.labelsHidden().frame(width: 180)
                     .accessibilityValue("\(value) percent").disabled(!model.canStart(.level))

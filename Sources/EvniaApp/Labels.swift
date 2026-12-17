@@ -117,7 +117,26 @@ extension Lock {
 
 extension PanelModel {
     func unavailableLabel(_ level: Level) -> String {
-        if snapshot?.availability(level) == .unavailable && unconfirmed(.profile) { return "Refresh SmartImage" }
-        return unconfirmed(.level(level)) ? "Not confirmed. Refresh." : "Unavailable"
+        if snapshot?.availability(level) == .unavailable && notice(.profile) == .couldNotConfirm { return "Refresh SmartImage" }
+        return notice(.level(level)) == .couldNotConfirm ? "Couldn’t confirm. Refresh." : "Unavailable"
+    }
+
+    func notChanged(_ subject: ChangeSubject) -> Bool {
+        notice(subject) == .notChanged
+    }
+    var problemTitle: String {
+        switch problem {
+        case .ambiguousTarget: "Multiple displays found"
+        case .targetMissing: "Display disconnected"
+        default: "Display not responding"
+        }
+    }
+
+    var problemDetail: String {
+        switch problem {
+        case .ambiguousTarget: "Connect only one matching Evnia."
+        case .targetMissing: "Connect your Evnia to this Mac. Controls will appear automatically."
+        default: "Check the connection and DDC/CI in the monitor menu, then refresh."
+        }
     }
 }
