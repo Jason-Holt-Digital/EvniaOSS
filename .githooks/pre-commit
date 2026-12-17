@@ -1,3 +1,4 @@
 #!/bin/sh
-# Checks staged Swift files against .swift-format. Enable once with: git config core.hooksPath .githooks
+# Checks staged Swift files against .swift-format. It lints the working-tree copy, not the staged content.
+# Enable once with: git config core.hooksPath .githooks
 git diff --cached --name-only --diff-filter=ACMR -z -- '*.swift' | xargs -0 swift format lint --strict --parallel
